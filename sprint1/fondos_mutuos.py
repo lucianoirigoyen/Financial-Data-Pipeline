@@ -1,8 +1,3 @@
-"""
-Módulo para procesamiento de fondos mutuos CON SCRAPING WEB REAL
-Incluye integración con Fintual API, scraping web de CMF Chile y generación de descripciones con IA
-"""
-
 import os
 import requests
 import pandas as pd
@@ -20,14 +15,10 @@ from dotenv import load_dotenv
 from bs4 import BeautifulSoup
 from fake_useragent import UserAgent
 
-# Cargar variables de entorno
 load_dotenv()
-
-# Configurar logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-# FIX 4.4: Regex compilados module-level para performance
 REGEX_COMISION = re.compile(r'(\d*[\.,]?\d+)\s*%?')
 REGEX_RENT_1ANO = re.compile(r'1\s+año\s+([-]?\d*[\.,]?\d+)\s*%', re.IGNORECASE)
 REGEX_RENT_2ANOS = re.compile(r'2\s+años?\s+([-]?\d*[\.,]?\d+)\s*%', re.IGNORECASE)
@@ -37,7 +28,6 @@ REGEX_VALOR_CUOTA = re.compile(r'valor\s+cuota[:\s]+\$?\s*([\d.,]+)', re.IGNOREC
 REGEX_PERFIL_RIESGO = re.compile(r'\bR([1-7])\b')
 
 
-# FIX 1.3: Función utilitaire pour éviter NoneType+str concatenation
 def safe_str_concat(*args, separator: str = '') -> str:
     """
     Concatenar strings de forma segura, filtrando valores None.
@@ -208,9 +198,13 @@ class FondosMutuosProcessor:
         if not self.openai_key:
             logger.warning("OPENAI_API_KEY no encontrada, la generación de descripciones no funcionará")
 
+        # SISTEMA DE RUTAS ABSOLUTAS (arquitectura limpia)
+        # BASE_DIR es el directorio padre del proyecto (sprint/)
+        self.base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
         # SISTEMA DE CACHÉ DE PDFs
-        self.cache_dir = 'cache/pdfs'
-        self.cache_index_path = 'cache/pdf_cache_index.json'
+        self.cache_dir = os.path.join(self.base_dir, 'data', 'pdfs')
+        self.cache_index_path = os.path.join(self.base_dir, 'data', 'index', 'pdf_cache_index.json')
         self.cache_expiration_days = int(os.getenv('PDF_CACHE_EXPIRATION_DAYS', '30'))
 
         # Estadísticas de caché
@@ -860,8 +854,8 @@ class FondosMutuosProcessor:
             else:
                 logger.warning(f"[SELENIUM] Chrome binary not found, using system default")
 
-            # Directorio de descargas
-            download_dir = os.path.abspath('temp')
+            # Directorio de descargas (temporal)
+            download_dir = os.path.join(self.base_dir, 'temp')
             os.makedirs(download_dir, exist_ok=True)
 
             # FIX CRITICO: Limpiar archivos .crdownload antiguos que pueden interferir
@@ -1042,8 +1036,6 @@ class FondosMutuosProcessor:
                         except Exception as e:
                             logger.error(f"[SELENIUM] No se pudo eliminar PDF anterior: {e}")
 
-                    # FIX CRITICO: Capturar estado del directorio ANTES del click
-                    # Esto permite detectar solo archivos NUEVOS descargados
                     files_before_download = set(os.listdir(download_dir))
                     logger.info(f"[SELENIUM] Archivos existentes antes del click: {len(files_before_download)}")
 
@@ -1057,22 +1049,30 @@ class FondosMutuosProcessor:
                     if pdf_path:
                         latest_file = pdf_path
 
-                        # Renombrar con formato estándar
-                        final_name = f"folleto_{rut}.pdf"
-                        final_path = os.path.join(download_dir, final_name)
+                        # Determinar RUT y serie para guardar en caché
+                        # Intentar extraer serie del run_completo, sino usar UNICA
+                        serie = "UNICA"
+                        if run_completo and '-' in run_completo:
+                            # El run_completo puede contener información de serie
+                            # Por ahora siempre usamos UNICA ya que CMF no distingue series en la descarga
+                            pass
 
-                        # FIX: Solo renombrar si el archivo descargado NO es el archivo final
-                        # Esto evita errores cuando latest_file == final_path
-                        if latest_file != final_path:
-                            # Si el destino ya existe, sobrescribir
-                            if os.path.exists(final_path):
-                                logger.warning(f"[SELENIUM] Sobrescribiendo PDF existente: {final_name}")
-                                os.remove(final_path)
+                        # Mover PDF directamente al caché (no dejar en temp/)
+                        import shutil
+                        cache_key = f"{rut}_{serie}"
+                        final_path = os.path.join(self.cache_dir, f"{cache_key}.pdf")
 
-                            os.rename(latest_file, final_path)
-                            logger.info(f"[SELENIUM] PDF renombrado: {os.path.basename(latest_file)} -> {final_name}")
-                        else:
-                            logger.info(f"[SELENIUM] PDF ya tiene el nombre correcto: {final_name}")
+                        # Mover archivo de temp/ a cache/
+                        if os.path.exists(final_path):
+                            logger.warning(f"[SELENIUM] Sobrescribiendo PDF existente en caché")
+                            os.remove(final_path)
+
+                        shutil.move(latest_file, final_path)
+                        logger.info(f"[SELENIUM] PDF movido a caché: {final_path}")
+
+                        # Actualizar índice de caché
+                        if self._save_to_cache(rut, serie, final_path):
+                            logger.info(f"[CACHE] PDF registrado en índice de caché")
 
                         logger.info(f"[SELENIUM] ✅ PDF downloaded: {final_path}")
                         return final_path
@@ -1199,7 +1199,8 @@ class FondosMutuosProcessor:
             self.cache_stats['downloads'] += 1
 
             # Crear carpeta temp si no existe
-            os.makedirs('temp', exist_ok=True)
+            temp_dir = os.path.join(self.base_dir, 'temp')
+            os.makedirs(temp_dir, exist_ok=True)
 
             # PASO 1: POST request para obtener la URL del PDF viewer
             # CORRECCION: URL correcta del endpoint (antes: /institucional/inc/)
@@ -1281,15 +1282,17 @@ class FondosMutuosProcessor:
                 content_type = pdf_response.headers.get('Content-Type', '')
 
                 if 'pdf' in content_type.lower() or pdf_response.content[:4] == b'%PDF':
-                    # Guardar PDF en temp
-                    pdf_path = f'temp/fondo_{rut}_{serie}.pdf'
+                    # Guardar PDF directamente en caché (no en temp)
+                    cache_key = f"{rut}_{serie}"
+                    pdf_path = os.path.join(self.cache_dir, f"{cache_key}.pdf")
+
                     with open(pdf_path, 'wb') as f:
                         f.write(pdf_response.content)
 
                     file_size = len(pdf_response.content)
                     logger.info(f"[CMF PDF] ✅ PDF descargado exitosamente: {pdf_path} ({file_size} bytes)")
 
-                    # GUARDAR EN CACHÉ
+                    # ACTUALIZAR ÍNDICE DE CACHÉ
                     if self._save_to_cache(rut, serie, pdf_path):
                         logger.info(f"[CACHE] PDF guardado en caché para futuras consultas")
 
@@ -1307,6 +1310,638 @@ class FondosMutuosProcessor:
             import traceback
             logger.debug(traceback.format_exc())
             return None
+
+    # =========================================================================
+    # 🧱 CAPA 0 — NORMALIZACIÓN DE TEXTO OCR CORRUPTO (PRE-PROCESAMIENTO)
+    # =========================================================================
+
+    def _normalize_ocr_text(self, text: str) -> str:
+        """
+        Normaliza texto con OCR corrupto que duplica letras.
+
+        PROBLEMA:
+        - PDFs mal formados generan: "MMMMoooonnnneeeeddddaaaa" en lugar de "Moneda"
+        - Los regex no matchean porque buscan "Moneda"
+
+        SOLUCIÓN:
+        - Detecta patrones de letras repetidas 4+ veces consecutivas (3+ repeticiones)
+        - Reduce a 1 sola ocurrencia
+        - NO afecta palabras normales con letras dobles (accounting, excellent)
+
+        Ejemplos:
+        - "MMMMoooonnnneeeeddddaaaa" → "Moneda" (4 repeticiones cada letra)
+        - "PPPPaaaattttrrrriiiimmmmoooonnnniiiioooo" → "Patrimonio"
+        - "UUUUSSSSDDDD" → "USD"
+        - "Accounting" → "Accounting" (NO se toca, solo tiene 'cc')
+
+        Args:
+            text: Texto crudo del PDF
+
+        Returns:
+            Texto normalizado
+        """
+        if not text:
+            return text
+
+        # REGEX: Captura letra + 3 o más repeticiones de la misma letra
+        # {3,} significa: mínimo 3 repeticiones ADICIONALES (total 4+ letras)
+        # Ejemplo: "MMMM" → matchea y reemplaza por "M"
+        # Ejemplo: "cc" → NO matchea (solo 2 letras)
+
+        # Mayúsculas
+        normalized = re.sub(r'([A-Z])\1{3,}', r'\1', text)
+
+        # Minúsculas
+        normalized = re.sub(r'([a-z])\1{3,}', r'\1', normalized)
+
+        # Vocales acentuadas y ñ
+        normalized = re.sub(r'([áéíóúÁÉÍÓÚñÑ])\1{3,}', r'\1', normalized)
+
+        # Números repetidos (ej: "1111" → "1", "2222" → "2")
+        normalized = re.sub(r'(\d)\1{3,}', r'\1', normalized)
+
+        # Símbolos repetidos: paréntesis, dos puntos, etc.
+        # (((( → (, :::: → :
+        normalized = re.sub(r'([():\|])\1{3,}', r'\1', normalized)
+
+        # Paréntesis y corchetes dobles (ej: (( → (, [[ → [)
+        normalized = re.sub(r'([()[\]]){2,}', r'\1', normalized)
+
+        return normalized
+
+    def _detect_ocr_corruption(self, text: str) -> bool:
+        """
+        Detecta si el texto tiene corrupción OCR (letras duplicadas 4+ veces).
+
+        Returns:
+            True si detecta patrón de letras duplicadas 4+ veces
+        """
+        if not text:
+            return False
+
+        # Buscar al menos 5 ocurrencias de 4+ letras repetidas en primeros 500 chars
+        sample = text[:500]
+        pattern = r'([A-Za-zÁ-ú])\1{3,}'  # 4+ letras iguales
+        matches = re.findall(pattern, sample)
+
+        # Si hay 5+ ocurrencias de cuadruplicación, es OCR corrupto
+        is_corrupted = len(matches) >= 5
+
+        if is_corrupted:
+            logger.warning(f"[OCR] ⚠️ Texto corrupto detectado - Aplicando normalización")
+            logger.debug(f"[OCR] Letras duplicadas encontradas: {len(matches)} ocurrencias")
+
+        return is_corrupted
+
+
+    def _extract_tac_serie(self, tac_section: str) -> Optional[float]:
+        """
+        Extrae TAC Serie EXCLUSIVAMENTE.
+
+        Args:
+            tac_section: Texto de la sección TAC
+
+        Returns:
+            float (decimal) o None si no se encuentra
+
+        Reglas:
+        - Buscar SOLO "TAC Serie", NO "TAC Mínimo" ni "TAC Máximo"
+        - Retornar como decimal (1.08% → 0.0108)
+        """
+        patterns = [
+            (r'TAC\s+Serie[:\s\|]+.*?([\d,\.]+)\s*%', 'tac_serie_direct'),
+            (r'TAC\s+Serie[^\n]*?([\d,\.]+)\s*%', 'tac_serie_inline'),
+            (r'Tasa\s+Anual\s+(?:de\s+)?Costos?\s+(?:de\s+la\s+)?Serie[:\s\|]+.*?([\d,\.]+)\s*%', 'tac_serie_full'),
+        ]
+
+        for pattern, pattern_name in patterns:
+            match = re.search(pattern, tac_section, re.IGNORECASE | re.DOTALL)
+            if match:
+                # EXCLUSIÓN: Verificar contexto
+                match_context = tac_section[max(0, match.start()-50):match.end()+50]
+                if re.search(r'(?:Mínimo|Máximo)', match_context, re.IGNORECASE):
+                    logger.debug(f"[TAC SERIE] ⏭️ Skipping match (contiene Mínimo/Máximo): {match_context[:80]}")
+                    continue
+
+                try:
+                    tac_str = match.group(1).replace(',', '.')
+                    tac_value = float(tac_str) / 100
+                    logger.info(f"[TAC SERIE] ✅ Extraído ({pattern_name}): {tac_value:.4f} ({tac_str}%)")
+                    return tac_value
+                except (ValueError, AttributeError) as e:
+                    logger.debug(f"[TAC SERIE] Error parseando: {e}")
+
+        logger.warning("[TAC SERIE] ⚠️ NO extraído")
+        return None
+
+    def _extract_tac_industria(self, tac_section: str) -> Optional[float]:
+        """
+        Extrae TAC Industria EXCLUSIVAMENTE.
+
+        Args:
+            tac_section: Texto de la sección TAC
+
+        Returns:
+            float (decimal) o None si no se encuentra
+        """
+        patterns = [
+            (r'TAC\s+(?:Promedio\s+)?Industria[:\s\|]+.*?([\d,\.]+)\s*%', 'tac_industria_direct'),
+            (r'TAC\s+Industria[^\n]*?([\d,\.]+)\s*%', 'tac_industria_inline'),
+            (r'Promedio\s+(?:de\s+)?(?:la\s+)?Industria[:\s\|]+.*?([\d,\.]+)\s*%', 'promedio_industria'),
+        ]
+
+        for pattern, pattern_name in patterns:
+            match = re.search(pattern, tac_section, re.IGNORECASE | re.DOTALL)
+            if match:
+                # Validación de contexto REDUCIDA (±20 chars)
+                match_context = tac_section[max(0, match.start()-20):match.end()+20]
+
+                # Solo excluir si Mínimo/Máximo está ANTES del número capturado
+                numero_capturado = match.group(1)
+                if re.search(r'(?:Mínimo|Máximo).*' + re.escape(numero_capturado), match_context, re.IGNORECASE):
+                    logger.debug(f"[TAC INDUSTRIA] ⏭️ Skipping match (Mínimo/Máximo antes del valor): {match_context[:60]}")
+                    continue
+
+                try:
+                    tac_ind_str = match.group(1).replace(',', '.')
+                    tac_ind_value = float(tac_ind_str) / 100
+                    logger.info(f"[TAC INDUSTRIA] ✅ Extraído ({pattern_name}): {tac_ind_value:.4f} ({tac_ind_str}%)")
+                    return tac_ind_value
+                except (ValueError, AttributeError) as e:
+                    logger.debug(f"[TAC INDUSTRIA] Error parseando: {e}")
+
+        logger.warning("[TAC INDUSTRIA] ⚠️ NO extraído")
+        return None
+
+    def _extract_inversion_minima(self, info_section: str) -> Optional[Dict]:
+        """
+        Extrae Inversión Mínima EXCLUSIVAMENTE de sección Información General.
+
+        Args:
+            info_section: Texto de sección INFORMACION_GENERAL
+
+        Returns:
+            Dict con {monto_minimo: str, moneda: str, valor: float} o None
+
+        Reglas CRÍTICAS:
+        - NO confundir con Patrimonio Serie
+        - Si línea contiene "Patrimonio" → SKIP
+        - Si contexto contiene "Patrimonio Serie/Fondo" → SKIP
+        """
+        lineas = info_section.split('\n')
+        patrones_keywords = [
+            'monto mínimo', 'inversión mínima', 'aporte mínimo',
+            'capital mínimo', 'monto inicial', 'inversión inicial',
+            'cuota mínima', 'aporte inicial mínimo'
+        ]
+
+        for i, linea in enumerate(lineas):
+            linea_lower = linea.lower()
+
+            # EXCLUSIÓN 1: Keywords prohibidas en la MISMA línea
+            # PERO permitir TABLE HEADERS (múltiples keywords juntos)
+            is_table_header = sum([
+                'administradora' in linea_lower,
+                'run' in linea_lower or 'rut' in linea_lower,
+                'moneda' in linea_lower,
+                'patrimonio serie' in linea_lower or ('patrimonio' in linea_lower and 'serie' in linea_lower),
+                'monto mínimo' in linea_lower or 'monto minimo' in linea_lower
+            ]) >= 4  # Si tiene 4+ keywords → es header de tabla
+
+            if not is_table_header:
+                if any(word in linea_lower for word in ['patrimonio', 'valor cuota', 'rentabilidad']):
+                    continue
+
+            # EXCLUSIÓN 2: Removida - causaba falsos negativos
+            # La línea "Monto Mínimo" puede estar cerca de "Patrimonio Serie" sin ser lo mismo
+
+            # Buscar patrón
+            if any(patron in linea_lower for patron in patrones_keywords):
+                texto_busqueda = ' '.join(lineas[i:min(i+4, len(lineas))]).lower()
+
+                # PATRÓN 0: Detectar N/A explícito
+                if re.search(r'\b(N/?A|Sin monto mínimo\.?|No aplica|No requiere|No exige)\b', texto_busqueda, re.IGNORECASE):
+                    logger.info('[INVERSIÓN MÍNIMA] ✅ N/A detectado explícitamente')
+                    return {'monto_minimo': 'N/A', 'moneda': None, 'valor': None}
+
+                # PATRÓN 0.5: NÚMERO PURO TABULAR (sin símbolo $, CLP, UF)
+                # Ejemplo: "Monto Mínimo\n50000000" O "... patrimonio serie ... monto mínimo ... 50000000" (inline)
+                # Estrategia: Buscar TODOS los números de 7-9 dígitos después de "Monto Mínimo"
+                # y tomar el ÚLTIMO (evita capturar RUT que suele estar antes)
+                match_keyword = re.search(r'Monto\s+M[ií]nimo', texto_busqueda, re.IGNORECASE)
+                if match_keyword:
+                    # Extraer texto DESPUÉS de "Monto Mínimo" (siguiente 150 caracteres)
+                    pos = match_keyword.end()
+                    texto_despues = texto_busqueda[pos:pos+150]
+
+                    # Buscar TODOS los números de 7-9 dígitos (sin puntos/comas - formato tabular)
+                    numeros = re.findall(r'\b(\d{7,9})\b', texto_despues)
+
+                    if numeros:
+                        # Tomar el ÚLTIMO número encontrado (más probable que sea el valor correcto)
+                        try:
+                            valor = float(numeros[-1])
+
+                            # VALIDACIÓN: No confundir con Patrimonio (muy grande)
+                            if valor > 100000000:  # > 100 millones → probablemente Patrimonio
+                                logger.debug(f"[INVERSIÓN MÍNIMA] ⏭️ Número puro muy alto (probablemente Patrimonio): {valor:,.0f}")
+                            else:
+                                logger.info(f'[INVERSIÓN MÍNIMA] ✅ Extraída (número puro tabular): {valor:,.0f}')
+                                return {
+                                    'monto_minimo': f'{valor:,.0f}',
+                                    'moneda': 'CLP',  # Asumir CLP para número puro (estándar chileno)
+                                    'valor': valor
+                                }
+                        except ValueError:
+                            pass
+
+                # Patrón UF
+                match_uf = re.search(r'(?:UF|uf)\s*[:\.]?\s*(\d+(?:[\.,]\d+)*)', texto_busqueda, re.IGNORECASE)
+                if match_uf:
+                    try:
+                        uf_str = match_uf.group(1).replace('.', '').replace(',', '.')
+                        uf_value = float(uf_str)
+                        logger.info(f"[INVERSIÓN MÍNIMA] ✅ Extraída (UF): {uf_value:.2f} UF")
+                        return {
+                            'monto_minimo': f"{uf_value:.2f} UF",
+                            'moneda': 'UF',
+                            'valor': uf_value
+                        }
+                    except ValueError:
+                        pass
+
+                # PATRÓN 1.5: Moneda explícita sin $
+                match_moneda = re.search(r'(CLP|USD|UF)\s+(\d+(?:[\.,]\d+)*)', texto_busqueda, re.IGNORECASE)
+                if match_moneda:
+                    try:
+                        moneda_code = match_moneda.group(1).upper()
+                        valor_str = match_moneda.group(2).replace('.', '').replace(',', '')
+                        valor = float(valor_str)
+
+                        # VALIDACIÓN: No confundir con Patrimonio (muy grande)
+                        if valor > 100000000:
+                            logger.debug(f"[INVERSIÓN MÍNIMA] ⏭️ Valor muy alto (probablemente Patrimonio): {moneda_code} {valor:,.0f}")
+                            continue
+
+                        logger.info(f'[INVERSIÓN MÍNIMA] ✅ Extraída ({moneda_code}): {valor:,.0f}')
+                        return {
+                            'monto_minimo': f'{moneda_code} {valor:,.0f}',
+                            'moneda': moneda_code,
+                            'valor': valor
+                        }
+                    except ValueError:
+                        pass
+
+                # Patrón CLP
+                match_clp = re.search(r'\$\s*(\d+(?:[\.,]\d+)*)', texto_busqueda)
+                if match_clp:
+                    try:
+                        clp_str = match_clp.group(1).replace('.', '').replace(',', '')
+                        clp_value = float(clp_str)
+
+                        # VALIDACIÓN: No confundir con Patrimonio (muy grande)
+                        if clp_value > 100000000:  # > 100 millones → probablemente Patrimonio
+                            logger.debug(f"[INVERSIÓN MÍNIMA] ⏭️ Valor muy alto (probablemente Patrimonio): ${clp_value:,.0f}")
+                            continue
+
+                        logger.info(f"[INVERSIÓN MÍNIMA] ✅ Extraída (CLP): ${clp_value:,.0f}")
+                        return {
+                            'monto_minimo': f"${clp_value:,.0f}",
+                            'moneda': 'CLP',
+                            'valor': clp_value
+                        }
+                    except ValueError:
+                        pass
+
+        logger.warning("[INVERSIÓN MÍNIMA] ⚠️ NO extraída")
+        return None
+
+    def _extract_patrimonio_fondo(self, full_text: str) -> Optional[Dict]:
+        """
+        Extrae Patrimonio del FONDO (total, NO serie).
+
+        Args:
+            full_text: Texto completo del PDF
+
+        Returns:
+            Dict con {patrimonio: float, moneda: str} o None
+        """
+        lineas = full_text.split('\n')
+
+        for linea in lineas:
+            linea_lower = linea.lower()
+
+            # Buscar SOLO "Patrimonio Fondo" o "Patrimonio Total"
+            if 'patrimonio total' in linea_lower or 'patrimonio del fondo' in linea_lower or 'patrimonio fondo' in linea_lower:
+                # Regex: Moneda (opcional) + $ (opcional) + número
+                match = re.search(r'([A-Z]{3})?\s*\$?\s*([\d.,]+)', linea)
+                if match:
+                    try:
+                        moneda = match.group(1) or 'CLP'
+                        monto_str = match.group(2).replace('.', '').replace(',', '')
+                        monto = float(monto_str)
+
+                        # VALIDACIÓN: No confundir con porcentajes
+                        if monto < 100:
+                            logger.debug(f"[PATRIMONIO FONDO] ⏭️ Valor muy bajo (probablemente %): {monto}")
+                            continue
+
+                        logger.info(f"[PATRIMONIO FONDO] ✅ Extraído: {moneda} {monto:,.0f}")
+                        return {'patrimonio': monto, 'moneda': moneda}
+                    except ValueError as e:
+                        logger.debug(f"[PATRIMONIO FONDO] Error parseando: {e}")
+
+        logger.warning("[PATRIMONIO FONDO] ⚠️ NO extraído")
+        return None
+
+    def _extract_patrimonio_serie(self, full_text: str) -> Optional[Dict]:
+        """
+        Extrae Patrimonio de la SERIE (específico, NO total del fondo).
+
+        ACTUALIZADO: Soporta formato TABULAR (columnas separadas) y inline.
+
+        Args:
+            full_text: Texto completo del PDF
+
+        Returns:
+            Dict con {patrimonio: float, moneda: str} o None
+        """
+        # PATRÓN 1: TABULAR (NUEVO - PRIORIDAD)
+        # Busca tabla: "Patrimonio Serie  Monto Mínimo\nCLP  $5.369.485.891  NA"
+        tabular_pattern = r'Patrimonio\s+Serie.*?\n.*?(CLP|USD|UF)\s+\$?([\d\.]+)'
+        match = re.search(tabular_pattern, full_text, re.IGNORECASE | re.DOTALL)
+
+        if match:
+            try:
+                moneda = match.group(1).upper()
+                monto_str = match.group(2).replace('.', '').replace(',', '')
+                monto = float(monto_str)
+
+                # VALIDACIÓN: No confundir con porcentajes
+                if monto < 100:
+                    logger.debug(f"[PATRIMONIO SERIE] ⏭️ Valor muy bajo (probablemente %): {monto}")
+                else:
+                    logger.info(f"[PATRIMONIO SERIE] ✅ Extraído (tabular): {moneda} {monto:,.0f}")
+                    return {'patrimonio': monto, 'moneda': moneda}
+            except ValueError as e:
+                logger.debug(f"[PATRIMONIO SERIE] Error parseando tabular: {e}")
+
+        # PATRÓN 2: INLINE (FALLBACK - Código original)
+        lineas = full_text.split('\n')
+        for linea in lineas:
+            linea_lower = linea.lower()
+
+            if 'patrimonio serie' in linea_lower or 'patrimonio de la serie' in linea_lower:
+                match = re.search(r'(?:([A-Z]{3})\s+)?\$?\s*([\d.,]+)', linea)
+                if match:
+                    try:
+                        moneda = match.group(1) or 'CLP'
+                        monto_str = match.group(2).replace('.', '').replace(',', '')
+                        monto = float(monto_str)
+
+                        if monto < 100:
+                            logger.debug(f"[PATRIMONIO SERIE] ⏭️ Valor muy bajo (probablemente %): {monto}")
+                            continue
+
+                        logger.info(f"[PATRIMONIO SERIE] ✅ Extraído (inline): {moneda} {monto:,.0f}")
+                        return {'patrimonio': monto, 'moneda': moneda}
+                    except ValueError as e:
+                        logger.debug(f"[PATRIMONIO SERIE] Error parseando inline: {e}")
+
+        logger.warning("[PATRIMONIO SERIE] ⚠️ NO extraído")
+        return None
+
+    def _extract_rut(self, full_text: str) -> Optional[str]:
+        """
+        Extrae RUT del contenido del PDF (tabla tabular).
+
+        NOTA: El RUT del FILENAME es autoritativo. Esta función es para:
+        1. Validación cruzada (filename vs contenido)
+        2. Extracción cuando filename no tiene RUT
+
+        Args:
+            full_text: Texto completo del PDF
+
+        Returns:
+            RUT como string (ej: "10368") o None
+        """
+        # PATRÓN TABULAR: Captura RUT de tabla "RUN | Moneda | Patrimonio"
+        # Ejemplo: "RUN    Moneda\n10368  CLP"
+        tabular_pattern = r'RUN\s+Moneda.*?\n.*?(\d{4,6})\s+'
+        match = re.search(tabular_pattern, full_text, re.IGNORECASE)
+
+        if match:
+            rut = match.group(1)
+            logger.info(f"[RUT] ✅ Extraído del contenido (tabular): {rut}")
+            return rut
+
+        logger.warning("[RUT] ⚠️ NO extraído del contenido")
+        return None
+
+    # =========================================================================
+    # 🧱 CAPA 3 — VALIDACIÓN CRUZADA ANTI-CATÁSTROFE
+    # =========================================================================
+
+    def _validate_cross_field_consistency(self, resultado: Dict) -> List[str]:
+        """
+        Valida consistencia entre campos extraídos.
+
+        Args:
+            resultado: Dict con campos extraídos
+
+        Returns:
+            List de warnings (vacío si todo OK)
+
+        Validaciones:
+        1. Inversión Mínima << Patrimonio Serie
+        2. Patrimonio Serie ≤ Patrimonio Fondo
+        3. TAC Serie < TAC Industria (generalmente)
+        """
+        warnings = []
+
+        # Validación 1: Inversión mínima < Patrimonio Serie
+        inv_min = resultado.get('monto_minimo_valor')
+        pat_serie = resultado.get('patrimonio_serie')
+
+        if inv_min and pat_serie:
+            if inv_min >= pat_serie:
+                warnings.append(f"⚠️ INCONSISTENCIA: Inversión mínima ({inv_min:,.0f}) >= Patrimonio Serie ({pat_serie:,.0f})")
+                logger.error(f"[VALIDACIÓN] Inversión mínima >= Patrimonio Serie - Probable confusión de campos")
+
+        # Validación 2: Patrimonio Serie ≤ Patrimonio Fondo
+        pat_fondo = resultado.get('patrimonio_fondo')
+
+        if pat_serie and pat_fondo:
+            if pat_serie > pat_fondo:
+                warnings.append(f"⚠️ INCONSISTENCIA: Patrimonio Serie ({pat_serie:,.0f}) > Patrimonio Fondo ({pat_fondo:,.0f})")
+                logger.error(f"[VALIDACIÓN] Patrimonio Serie > Patrimonio Fondo - Datos inconsistentes")
+
+        # Validación 3: TAC Serie < TAC Industria (generalmente, pero no siempre)
+        tac_serie = resultado.get('TAC')
+        tac_industria = resultado.get('TAC_industria')
+
+        if tac_serie and tac_industria:
+            if tac_serie > tac_industria * 1.5:  # Tolerancia: 50% más que industria
+                warnings.append(f"⚠️ INUSUAL: TAC Serie ({tac_serie:.4f}) >> TAC Industria ({tac_industria:.4f}) - Verificar")
+                logger.warning(f"[VALIDACIÓN] TAC Serie significativamente mayor que TAC Industria - Verificar extracción")
+
+        if warnings:
+            logger.warning(f"[VALIDACIÓN] {len(warnings)} inconsistencias detectadas")
+        else:
+            logger.info("[VALIDACIÓN] ✅ Todos los campos son consistentes")
+
+        return warnings
+
+    def _log_extraction_failures(self, resultado: Dict, warnings: List[str]) -> None:
+        """
+        Log detallado de campos NO extraídos.
+
+        Args:
+            resultado: Dict con campos extraídos
+            warnings: Warnings de validación cruzada
+        """
+        required_fields = {
+            'TAC': 'TAC Serie',
+            'TAC_industria': 'TAC Industria',
+            'monto_minimo': 'Inversión Mínima',
+            'patrimonio_fondo': 'Patrimonio Fondo',
+            'patrimonio_serie': 'Patrimonio Serie',
+            'composicion_portafolio': 'Composición de Portafolio',
+            'moneda': 'Moneda',
+            'administradora': 'Administrador',
+            'tiempo_rescate': 'Tiempo de Rescate'
+        }
+
+        logger.info("=" * 80)
+        logger.info("[EXTRACCIÓN] RESUMEN DE EXTRACCIÓN DE CAMPOS")
+        logger.info("=" * 80)
+
+        extracted_count = 0
+        missing_fields = []
+
+        for field_key, field_name in required_fields.items():
+            value = resultado.get(field_key)
+
+            if value is not None and value != '' and value != []:
+                logger.info(f"[EXTRACCIÓN] ✅ {field_name:30s}: EXTRAÍDO")
+                extracted_count += 1
+            else:
+                logger.warning(f"[EXTRACCIÓN] ⚠️  {field_name:30s}: NO EXTRAÍDO")
+                missing_fields.append(field_name)
+
+        # Summary
+        total_fields = len(required_fields)
+        extraction_rate = (extracted_count / total_fields) * 100
+
+        logger.info("=" * 80)
+        logger.info(f"[EXTRACCIÓN] TASA DE ÉXITO: {extracted_count}/{total_fields} ({extraction_rate:.1f}%)")
+
+        if missing_fields:
+            logger.warning(f"[EXTRACCIÓN] Campos faltantes: {', '.join(missing_fields)}")
+
+        if warnings:
+            logger.warning(f"[EXTRACCIÓN] Advertencias de validación:")
+            for warning in warnings:
+                logger.warning(f"[EXTRACCIÓN]   - {warning}")
+
+        logger.info("=" * 80)
+
+    # =========================================================================
+    # 🧱 CAPA 1 — SEGMENTACIÓN SEMÁNTICA DEL PDF
+    # =========================================================================
+
+    def _segment_pdf_by_sections(self, texto_completo: str) -> Dict[str, str]:
+        """
+        🧱 CAPA 1 — Segmentación semántica del PDF (CRÍTICA)
+
+        Divide el PDF en secciones semánticas ANTES de cualquier regex.
+        Esto evita falsos positivos y asignaciones incorrectas entre campos.
+
+        Args:
+            texto_completo (str): Texto completo del PDF
+
+        Returns:
+            Dict con secciones identificadas: {
+                "INFORMACION_GENERAL": "...",
+                "TAC": "...",
+                "RESCATES": "...",
+                "COMPOSICION": "...",
+                "RENTABILIDADES": "..."
+            }
+        """
+        sections = {
+            "INFORMACION_GENERAL": "",
+            "TAC": "",
+            "RESCATES": "",
+            "COMPOSICION": "",
+            "RENTABILIDADES": "",
+            "FULL_TEXT": texto_completo  # Fallback
+        }
+
+        try:
+            lineas = texto_completo.split('\n')
+            current_section = "INFORMACION_GENERAL"
+            section_buffer = []
+
+            # Patrones de encabezados de sección
+            section_patterns = {
+                "TAC": [r'TASA\s+ANUAL\s+DE\s+COSTOS', r'TAC\s*\(', r'COSTOS\s+ANUALES'],
+                "RESCATES": [r'RESCATE', r'PLAZO\s+DE\s+RESCATE', r'LIQUIDEZ'],
+                "COMPOSICION": [r'COMPOSICI[OÓ]N\s+(?:DE\s+)?(?:LA\s+)?CARTERA',
+                                r'COMPOSICI[OÓ]N\s+(?:DEL\s+)?PORTAFOLIO',
+                                r'INVERSI[OÓ]N\s+POR\s+INSTRUMENTO',
+                                r'DISTRIBUCI[OÓ]N\s+DE\s+ACTIVOS'],
+                "RENTABILIDADES": [r'RENTABILIDAD', r'RENDIMIENTO', r'RETORNO']
+            }
+
+            for i, linea in enumerate(lineas):
+                linea_upper = linea.upper().strip()
+
+                # Detectar cambio de sección
+                section_changed = False
+                for section_name, patterns in section_patterns.items():
+                    for pattern in patterns:
+                        if re.search(pattern, linea_upper):
+                            # Guardar sección anterior
+                            if section_buffer:
+                                sections[current_section] += '\n'.join(section_buffer) + '\n'
+                                section_buffer = []
+
+                            current_section = section_name
+                            section_changed = True
+                            logger.debug(f"[SEGMENTACIÓN] Detectada sección {section_name} en línea {i}")
+                            break
+                    if section_changed:
+                        break
+
+                # Agregar línea a buffer de sección actual
+                if not section_changed:
+                    section_buffer.append(linea)
+
+            # Guardar última sección
+            if section_buffer:
+                sections[current_section] += '\n'.join(section_buffer)
+
+            # Log de resultados
+            for section_name, content in sections.items():
+                if section_name != "FULL_TEXT":
+                    char_count = len(content.strip())
+                    if char_count > 0:
+                        logger.info(f"[SEGMENTACIÓN] {section_name}: {char_count} caracteres")
+
+            return sections
+
+        except Exception as e:
+            logger.error(f"[SEGMENTACIÓN] Error segmentando PDF: {e}")
+            # Fallback: retornar todo en FULL_TEXT
+            return {
+                "INFORMACION_GENERAL": texto_completo,
+                "TAC": texto_completo,
+                "RESCATES": texto_completo,
+                "COMPOSICION": texto_completo,
+                "RENTABILIDADES": texto_completo,
+                "FULL_TEXT": texto_completo
+            }
 
     def _extract_extended_data_from_pdf(self, pdf_path: str) -> Dict:
         """
@@ -1369,7 +2004,7 @@ class FondosMutuosProcessor:
                 'tiempo_rescate': None,
                 'moneda': None,
                 'patrimonio_fondo': None,
-                'patrimonio_sede': None,
+                'patrimonio_serie': None,
                 'TAC': None,
                 'TAC_industria': None,
                 'inversion_minima': None,
@@ -1460,8 +2095,48 @@ class FondosMutuosProcessor:
                     resultado['extraction_method'] = 'pdfplumber'
 
                 resultado['texto_completo'] = texto_completo
+
+                # ============================================================
+                # VALIDACIÓN CRUZADA: RUT filename vs contenido
+                # ============================================================
+                rut_from_content = self._extract_rut(texto_completo)
+
+                if rut_from_content and rut_from_filename:
+                    if rut_from_content != rut_from_filename:
+                        logger.warning(
+                            f"[RUT VALIDACIÓN] ⚠️ Inconsistencia: "
+                            f"Filename={rut_from_filename} vs Contenido={rut_from_content}"
+                        )
+                elif rut_from_content and not rut_from_filename:
+                    # Usar RUT del contenido si filename falló
+                    resultado['rut'] = rut_from_content
+                    resultado['run'] = rut_from_content
+                    logger.info(f"[RUT VALIDACIÓN] ✅ Usando RUT del contenido: {rut_from_content}")
+                elif not rut_from_content and rut_from_filename:
+                    logger.info(f"[RUT VALIDACIÓN] ✅ RUT del filename OK (contenido no extraíble): {rut_from_filename}")
+                else:
+                    logger.error("[RUT VALIDACIÓN] ❌ NO se pudo extraer RUT ni de filename ni de contenido")
+
+                # 🧱 CAPA 0: NORMALIZACIÓN OCR CORRUPTO (PRE-PROCESAMIENTO)
+                logger.info("[PDF] === DETECTANDO CORRUPCIÓN OCR ===")
+                ocr_corrupto = self._detect_ocr_corruption(texto_completo)
+
+                if ocr_corrupto:
+                    logger.info("[PDF] Normalizando texto con OCR corrupto...")
+                    texto_completo = self._normalize_ocr_text(texto_completo)
+                    resultado['ocr_normalizado'] = True
+                    logger.info("[PDF] ✅ Texto normalizado exitosamente")
+                else:
+                    resultado['ocr_normalizado'] = False
+                    logger.info("[PDF] ✅ Texto limpio - No requiere normalización")
+
                 texto_lower = texto_completo.lower()
                 lineas = texto_completo.split('\n')
+
+                # 🧱 CAPA 1: SEGMENTACIÓN SEMÁNTICA (CRÍTICA)
+                logger.info("[PDF] === INICIANDO SEGMENTACIÓN SEMÁNTICA ===")
+                sections = self._segment_pdf_by_sections(texto_completo)
+                logger.info("[PDF] === SEGMENTACIÓN COMPLETADA ===")
 
                 # Contador de campos extraídos para calcular confianza
                 campos_extraidos = 0
@@ -1583,31 +2258,50 @@ class FondosMutuosProcessor:
                 # ============================================================
                 # EXTRACTION 3: MONEDA (NEW - CRITICAL)
                 # ============================================================
-                # Extract currency denomination from various sections
-                moneda_patterns = [
-                    (r'Moneda[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?|Unidades? de Fomento)', 'direct'),
-                    (r'Denominaci[oó]n[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?|Unidades? de Fomento)', 'denominacion'),
-                    (r'Expresado en[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?)', 'expresado'),
-                ]
+                # PATRÓN TABULAR: Captura moneda de tabla "RUN | Moneda | Patrimonio Serie"
+                tabular_moneda_pattern = r'RUN\s+Moneda.*?\n.*?(\d{4,6})\s+(CLP|USD|UF|EUR)'
+                tabular_match = re.search(tabular_moneda_pattern, texto_completo, re.IGNORECASE)
+                if tabular_match:
+                    moneda_code = tabular_match.group(2).upper()
+                    resultado['moneda'] = moneda_code
+                    campos_extraidos += 1
+                    logger.info(f"[PDF] Moneda encontrada (tabular): {moneda_code}")
+                else:
+                    # FALLBACK: Patrones inline (código existente continúa)
+                    moneda_patterns = [
+                        (r'Moneda[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?|Unidades? de Fomento)', 'direct'),
+                        (r'Denominaci[oó]n[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?|Unidades? de Fomento)', 'denominacion'),
+                        (r'Expresado en[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?)', 'expresado'),
+                    ]
 
-                for pattern, pattern_name in moneda_patterns:
-                    match = re.search(pattern, texto_completo, re.IGNORECASE)
-                    if match:
-                        moneda_raw = match.group(1).upper()
-                        # Normalize to standard codes
-                        if 'PESO' in moneda_raw or 'CLP' in moneda_raw:
-                            resultado['moneda'] = 'CLP'
-                        elif 'DOLAR' in moneda_raw or 'DÓLAR' in moneda_raw or 'USD' in moneda_raw:
-                            resultado['moneda'] = 'USD'
-                        elif 'UF' in moneda_raw or 'UNIDAD' in moneda_raw:
-                            resultado['moneda'] = 'UF'
-                        elif 'EUR' in moneda_raw:
-                            resultado['moneda'] = 'EUR'
+                    for pattern, pattern_name in moneda_patterns:
+                        match = re.search(pattern, texto_completo, re.IGNORECASE)
+                        if match:
+                            moneda_raw = match.group(1).upper()
+                            # Normalize to standard codes
+                            if 'PESO' in moneda_raw or 'CLP' in moneda_raw:
+                                resultado['moneda'] = 'CLP'
+                            elif 'DOLAR' in moneda_raw or 'DÓLAR' in moneda_raw or 'USD' in moneda_raw:
+                                resultado['moneda'] = 'USD'
+                            elif 'UF' in moneda_raw or 'UNIDAD' in moneda_raw:
+                                resultado['moneda'] = 'UF'
+                            elif 'EUR' in moneda_raw:
+                                resultado['moneda'] = 'EUR'
 
-                        if resultado.get('moneda'):
-                            campos_extraidos += 1
-                            logger.info(f"[PDF] Moneda encontrada ({pattern_name}): {resultado['moneda']}")
-                            break
+                            if resultado.get('moneda'):
+                                campos_extraidos += 1
+                                logger.info(f"[PDF] Moneda encontrada ({pattern_name}): {resultado['moneda']}")
+                                break
+
+                # ============================================================
+                # FALLBACK: Si moneda no fue extraída, usar la de Patrimonio Serie
+                # ============================================================
+                if not resultado.get('moneda'):
+                    patrimonio_serie = self._extract_patrimonio_serie(texto_completo)
+                    if patrimonio_serie and patrimonio_serie.get('moneda'):
+                        resultado['moneda'] = patrimonio_serie['moneda']
+                        campos_extraidos += 1
+                        logger.info(f"[PDF FALLBACK] Moneda inferida de Patrimonio Serie: {resultado['moneda']}")
 
                 # ============================================================
                 # EXTRACTION 4: TIEMPO_RESCATE (NEW - IMPROVED)
@@ -1647,46 +2341,24 @@ class FondosMutuosProcessor:
                             break
 
                 # ============================================================
-                # EXTRACTION 5: TAC and TAC_INDUSTRIA (NEW - CRITICAL)
+                # 🔹 EXTRACTION 5: TAC Serie y TAC Industria (REFACTORIZADO - FUNCIONES INDEPENDIENTES)
                 # ============================================================
-                # Extract Total Annual Cost (Tasa Anual de Costos)
-                tac_patterns = [
-                    (r'TAC\s+Serie[:\s]+([\d,\.]+)\s*%', 'tac_serie'),
-                    (r'Tasa\s+Anual\s+de\s+Costos[:\s]+([\d,\.]+)\s*%', 'tac_full'),
-                    (r'Total\s+Annual\s+Cost[:\s]+([\d,\.]+)\s*%', 'tac_english'),
-                ]
+                tac_section = sections.get("TAC", "")
+                if not tac_section.strip():
+                    logger.warning("[TAC] ⚠️ Sección TAC vacía - usando fallback FULL_TEXT")
+                    tac_section = sections.get("FULL_TEXT", "")
 
-                for pattern, pattern_name in tac_patterns:
-                    match = re.search(pattern, texto_completo, re.IGNORECASE)
-                    if match:
-                        try:
-                            tac_str = match.group(1).replace(',', '.')
-                            tac_value = float(tac_str) / 100  # Convert to decimal
-                            resultado['TAC'] = tac_value
-                            campos_extraidos += 1
-                            logger.info(f"[PDF] TAC encontrado ({pattern_name}): {tac_value:.4f} ({tac_str}%)")
-                            break
-                        except (ValueError, AttributeError) as e:
-                            logger.debug(f"[PDF] Error parseando TAC: {e}")
+                # Usar funciones extractoras independientes
+                tac_serie = self._extract_tac_serie(tac_section)
+                tac_industria = self._extract_tac_industria(tac_section)
 
-                # TAC Industria (industry average)
-                tac_industria_patterns = [
-                    (r'TAC\s+(?:Promedio\s+)?Industria[:\s]+([\d,\.]+)\s*%', 'tac_industria'),
-                    (r'Promedio\s+de\s+la\s+Industria[:\s]+([\d,\.]+)\s*%', 'promedio_industria'),
-                ]
+                if tac_serie is not None:
+                    resultado['TAC'] = tac_serie
+                    campos_extraidos += 1
 
-                for pattern, pattern_name in tac_industria_patterns:
-                    match = re.search(pattern, texto_completo, re.IGNORECASE)
-                    if match:
-                        try:
-                            tac_ind_str = match.group(1).replace(',', '.')
-                            tac_ind_value = float(tac_ind_str) / 100
-                            resultado['TAC_industria'] = tac_ind_value
-                            campos_extraidos += 1
-                            logger.info(f"[PDF] TAC Industria ({pattern_name}): {tac_ind_value:.4f}")
-                            break
-                        except (ValueError, AttributeError) as e:
-                            logger.debug(f"[PDF] Error parseando TAC industria: {e}")
+                if tac_industria is not None:
+                    resultado['TAC_industria'] = tac_industria
+                    campos_extraidos += 1
 
                 # ============================================================
                 # EXTRACTION 6: INVERSION_MINIMA (NEW - COMPREHENSIVE)
@@ -1811,68 +2483,88 @@ class FondosMutuosProcessor:
                                 logger.info(f"[PDF] Tolerancia riesgo ({pattern_name}): {resultado['tolerancia_riesgo']}")
                                 break
 
-                # ============================================================
-                # PATRÓN 3: HORIZONTE DE INVERSIÓN (MEJORADO)
-                # ============================================================
-                # Buscar horizonte de inversión con múltiples variaciones
-                horizonte_patterns = [
-                    (r'horizonte\s+(?:de\s+)?inversi[oó]n\s+(?:recomendad[oa]?\s+)?(?:es\s+)?(?:de\s+)?(corto|mediano|largo)\s+plazo',
-                     'horizonte_keyword'),
-                    (r'plazo\s+(?:de\s+inversi[oó]n\s+)?(?:recomendad[oa]?\s+)?(?:es\s+)?(?:de\s+)?(corto|mediano|largo)',
-                     'plazo_keyword'),
-                    (r'(corto|mediano|largo)\s+plazo\s+(?:de\s+)?inversi[oó]n',
-                     'plazo_inversion'),
-                    (r'inversi[oó]n\s+a\s+(corto|mediano|largo)\s+plazo',
-                     'inversion_plazo'),
-                ]
+                match_horizonte_directo = re.search(
+                    r'horizonte\s+(?:de\s+)?inversi[oó]n\s*:?\s*([^\n\.]{1,100})',
+                    texto_completo,
+                    re.IGNORECASE
+                )
 
-                for pattern, pattern_name in horizonte_patterns:
-                    match = re.search(pattern, texto_completo, re.IGNORECASE)
-                    if match:
-                        plazo = match.group(1).lower()
+                if match_horizonte_directo:
+                    valor_horizonte = match_horizonte_directo.group(1).strip().lower()
+                    logger.debug(f"[HORIZONTE] Valor directo encontrado: '{valor_horizonte}'")
 
-                        if 'corto' in plazo:
-                            resultado['horizonte_inversion'] = 'Corto Plazo'
-                            resultado['horizonte_inversion_meses'] = 12  # Default: 1 año
-                        elif 'mediano' in plazo:
-                            resultado['horizonte_inversion'] = 'Mediano Plazo'
-                            resultado['horizonte_inversion_meses'] = 36  # Default: 3 años
-                        elif 'largo' in plazo:
+                    # Analizar el valor extraído
+                    def parsear_horizonte(texto):
+                        texto_lower = texto.lower()
+
+                        # Buscar keywords explícitas
+                        if 'largo' in texto_lower:
+                            return 'Largo Plazo', None
+                        elif 'mediano' in texto_lower or 'medio' in texto_lower:
+                            return 'Mediano Plazo', None
+                        elif 'corto' in texto_lower:
+                            return 'Corto Plazo', None
+
+                        # Buscar años/meses específicos
+                        match_anos = re.search(r'(?:m[aá]s\s+de\s+|mayor\s+a?\s+|superior\s+a\s+)?(\d+)\s*años?', texto_lower)
+                        match_meses = re.search(r'(?:m[aá]s\s+de\s+|mayor\s+a?\s+)?(\d+)\s*meses', texto_lower)
+
+                        if match_anos:
+                            anos = int(match_anos.group(1))
+                            # Si dice "más de X años", sumar 1
+                            if 'm[aá]s de' in texto_lower or 'mayor' in texto_lower or 'superior' in texto_lower:
+                                anos += 1
+
+                            if anos <= 1:
+                                return 'Corto Plazo', anos * 12
+                            elif anos <= 3:
+                                return 'Mediano Plazo', anos * 12
+                            else:
+                                return 'Largo Plazo', anos * 12
+
+                        if match_meses:
+                            meses = int(match_meses.group(1))
+                            if 'm[aá]s de' in texto_lower or 'mayor' in texto_lower:
+                                meses += 6  # Agregar 6 meses si dice "más de"
+
+                            if meses < 12:
+                                return 'Corto Plazo', meses
+                            elif meses <= 36:
+                                return 'Mediano Plazo', meses
+                            else:
+                                return 'Largo Plazo', meses
+
+                        return None, None
+
+                    horizonte, meses = parsear_horizonte(valor_horizonte)
+
+                    if horizonte:
+                        resultado['horizonte_inversion'] = horizonte
+                        if meses:
+                            resultado['horizonte_inversion_meses'] = meses
+                        campos_extraidos += 1
+                        logger.info(f"[PDF EXTENDED] Horizonte: {horizonte} (directo - '{valor_horizonte[:50]}')")
+
+                # PRIORIDAD 2: Buscar en "Objetivo del Fondo" (descripción textual)
+                if not resultado.get('horizonte_inversion'):
+                    match_objetivo = re.search(
+                        r'objetivo.*?inversi[oó]n\s+(?:de\s+|a\s+)?(largo|mediano|corto)\s+plazo',
+                        texto_completo,
+                        re.IGNORECASE | re.DOTALL
+                    )
+
+                    if match_objetivo:
+                        plazo = match_objetivo.group(1).lower()
+                        if 'largo' in plazo:
                             resultado['horizonte_inversion'] = 'Largo Plazo'
-                            resultado['horizonte_inversion_meses'] = 60  # Default: 5 años
+                        elif 'mediano' in plazo or 'medio' in plazo:
+                            resultado['horizonte_inversion'] = 'Mediano Plazo'
+                        elif 'corto' in plazo:
+                            resultado['horizonte_inversion'] = 'Corto Plazo'
 
                         if resultado.get('horizonte_inversion'):
                             campos_extraidos += 1
-                            logger.debug(f"[PDF] Horizonte encontrado ({pattern_name}): {resultado['horizonte_inversion']}")
-                            break
-
-                # Buscar también meses/años específicos: "24 meses", "5 años"
-                if not resultado.get('horizonte_inversion'):
-                    match_meses = re.search(r'(\d+)\s*meses', texto_completo, re.IGNORECASE)
-                    match_anos = re.search(r'(\d+)\s*años?', texto_completo, re.IGNORECASE)
-
-                    if match_meses:
-                        meses = int(match_meses.group(1))
-                        resultado['horizonte_inversion_meses'] = meses
-                        if meses < 12:
-                            resultado['horizonte_inversion'] = 'Corto Plazo'
-                        elif meses <= 36:
-                            resultado['horizonte_inversion'] = 'Mediano Plazo'
-                        else:
-                            resultado['horizonte_inversion'] = 'Largo Plazo'
-                        campos_extraidos += 1
-                        logger.info(f"[PDF EXTENDED] Horizonte: {resultado['horizonte_inversion']} ({meses} meses)")
-                    elif match_anos:
-                        anos = int(match_anos.group(1))
-                        resultado['horizonte_inversion_meses'] = anos * 12
-                        if anos <= 1:
-                            resultado['horizonte_inversion'] = 'Corto Plazo'
-                        elif anos <= 3:
-                            resultado['horizonte_inversion'] = 'Mediano Plazo'
-                        else:
-                            resultado['horizonte_inversion'] = 'Largo Plazo'
-                        campos_extraidos += 1
-                        logger.info(f"[PDF EXTENDED] Horizonte: {resultado['horizonte_inversion']} ({anos} años)")
+                            logger.info(f"[PDF EXTENDED] Horizonte: {resultado['horizonte_inversion']} (desde objetivo del fondo)")
 
                 # ============================================================
                 # PATRÓN 4: COMISIÓN DE ADMINISTRACIÓN
@@ -2019,158 +2711,21 @@ class FondosMutuosProcessor:
                             break
 
                 # ============================================================
-                # PATRÓN 5C: MONTO MÍNIMO DE INVERSIÓN (NUEVO)
+                # 🔹 PATRÓN 5C: INVERSIÓN MÍNIMA (REFACTORIZADO - FUNCIÓN INDEPENDIENTE)
                 # ============================================================
-                patrones_monto_minimo = [
-                    'monto mínimo', 'inversión mínima', 'aporte mínimo',
-                    'capital mínimo', 'monto inicial', 'inversión inicial',
-                    'cuota mínima', 'aporte inicial mínimo'
-                ]
+                info_general_section = sections.get("INFORMACION_GENERAL", "")
+                if not info_general_section.strip():
+                    logger.warning("[INVERSIÓN MÍNIMA] ⚠️ Sección INFORMACION_GENERAL vacía - usando fallback a texto completo")
+                    info_general_section = texto_completo
 
-                for i, linea in enumerate(lineas):
-                    linea_lower = linea.lower()
-                    if any(patron in linea_lower for patron in patrones_monto_minimo):
-                        # Buscar en línea actual y próximas 3 líneas
-                        texto_busqueda = ' '.join(lineas[i:min(i+4, len(lineas))]).lower()
+                # Usar función extractora independiente
+                inversion_min_data = self._extract_inversion_minima(info_general_section)
 
-                        # Patrón 1: UF (común en fondos chilenos)
-                        # Ejemplos: "UF 100", "100 UF", "UF 1.000", "UF100"
-                        match_uf = re.search(r'(?:UF|uf)\s*[:\.]?\s*(\d+(?:[\.,]\d+)*)', texto_busqueda, re.IGNORECASE)
-                        if match_uf:
-                            uf = match_uf.group(1).replace('.', '').replace(',', '.')
-                            try:
-                                uf_num = float(uf)
-                                resultado['monto_minimo'] = f"{uf_num:.2f} UF"
-                                resultado['monto_minimo_moneda'] = 'UF'
-                                resultado['monto_minimo_valor'] = uf_num
-                                campos_extraidos += 1
-                                logger.info(f"[PDF EXTENDED] Monto mínimo: {uf_num:.2f} UF")
-                                break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
-
-                        # Patrón 2: Pesos chilenos con símbolo $
-                        # Ejemplos: "$100.000", "$ 1.000.000", "$100,000"
-                        match_pesos_simbolo = re.search(r'\$\s*(\d{1,3}(?:[\.,]\d{3})*(?:[\.,]\d{1,2})?)', texto_busqueda)
-                        if match_pesos_simbolo:
-                            monto = match_pesos_simbolo.group(1).replace('.', '').replace(',', '')
-                            try:
-                                monto_num = float(monto)
-                                if monto_num > 1000:  # Filtrar valores muy bajos que podrían ser errores
-                                    resultado['monto_minimo'] = f"${monto_num:,.0f} CLP"
-                                    resultado['monto_minimo_moneda'] = 'CLP'
-                                    resultado['monto_minimo_valor'] = monto_num
-                                    campos_extraidos += 1
-                                    logger.info(f"[PDF EXTENDED] Monto mínimo: ${monto_num:,.0f} CLP")
-                                    break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
-
-                        # Patrón 3: Números seguidos de "pesos", "CLP", "pesos chilenos"
-                        # Ejemplos: "100.000 pesos", "1000000 CLP", "500 mil pesos"
-                        match_pesos_texto = re.search(r'(\d{1,3}(?:[\.,]\d{3})*)\s*(?:pesos|clp|peso)', texto_busqueda)
-                        if match_pesos_texto:
-                            monto = match_pesos_texto.group(1).replace('.', '').replace(',', '')
-                            try:
-                                monto_num = float(monto)
-                                if monto_num > 1000:
-                                    resultado['monto_minimo'] = f"${monto_num:,.0f} CLP"
-                                    resultado['monto_minimo_moneda'] = 'CLP'
-                                    resultado['monto_minimo_valor'] = monto_num
-                                    campos_extraidos += 1
-                                    logger.info(f"[PDF EXTENDED] Monto mínimo: ${monto_num:,.0f} CLP")
-                                    break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
-
-                        # Patrón 4: "X mil", "X millones"
-                        # Ejemplos: "100 mil pesos", "1 millón"
-                        match_miles = re.search(r'(\d+(?:[\.,]\d+)?)\s*mil(?:\s+(?:pesos|clp))?', texto_busqueda)
-                        match_millones = re.search(r'(\d+(?:[\.,]\d+)?)\s*mill[oó]n(?:es)?(?:\s+(?:pesos|clp))?', texto_busqueda)
-
-                        if match_millones:
-                            num = match_millones.group(1).replace(',', '.')
-                            try:
-                                num_float = float(num)
-                                monto_num = num_float * 1_000_000
-                                resultado['monto_minimo'] = f"${monto_num:,.0f} CLP"
-                                resultado['monto_minimo_moneda'] = 'CLP'
-                                resultado['monto_minimo_valor'] = monto_num
-                                campos_extraidos += 1
-                                logger.info(f"[PDF EXTENDED] Monto mínimo: ${monto_num:,.0f} CLP ({num_float} millones)")
-                                break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
-                        elif match_miles:
-                            num = match_miles.group(1).replace(',', '.')
-                            try:
-                                num_float = float(num)
-                                monto_num = num_float * 1_000
-                                resultado['monto_minimo'] = f"${monto_num:,.0f} CLP"
-                                resultado['monto_minimo_moneda'] = 'CLP'
-                                resultado['monto_minimo_valor'] = monto_num
-                                campos_extraidos += 1
-                                logger.info(f"[PDF EXTENDED] Monto mínimo: ${monto_num:,.0f} CLP ({num_float} mil)")
-                                break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
-
-                        # Patrón 5: USD (algunos fondos internacionales)
-                        match_usd = re.search(r'(?:USD|US\$|U\.S\.\$)\s*(\d+(?:[\.,]\d+)*)', texto_busqueda, re.IGNORECASE)
-                        if match_usd:
-                            usd = match_usd.group(1).replace(',', '')
-                            try:
-                                usd_num = float(usd)
-                                resultado['monto_minimo'] = f"${usd_num:,.2f} USD"
-                                resultado['monto_minimo_moneda'] = 'USD'
-                                resultado['monto_minimo_valor'] = usd_num
-                                campos_extraidos += 1
-                                logger.info(f"[PDF EXTENDED] Monto mínimo: ${usd_num:,.2f} USD")
-                                break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
-
-                        # Patrón 6: "mínimo de $X" o "mínimo: $X"
-                        match_minimo_de = re.search(r'mínimo\s+(?:de\s+)?(?:inversión\s+)?(?:de\s+)?\$\s*(\d{1,3}(?:[\.,]\d{3})*(?:[\.,]\d{1,2})?)', texto_busqueda, re.IGNORECASE)
-                        if match_minimo_de:
-                            try:
-                                monto_str = match_minimo_de.group(1).replace('.', '').replace(',', '.')
-                                monto_float = float(monto_str)
-                                if monto_float > 1000:  # Validar que sea razonable
-                                    resultado['monto_minimo'] = f"${monto_float:,.0f} CLP"
-                                    resultado['monto_minimo_moneda'] = 'CLP'
-                                    resultado['monto_minimo_valor'] = monto_float
-                                    campos_extraidos += 1
-                                    logger.info(f"[PDF EXTENDED] Monto mínimo (patrón 6): ${monto_float:,.0f} CLP")
-                                    break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
-
-                        # Patrón 7: "aporte inicial" como sinónimo de monto mínimo
-                        match_aporte = re.search(r'aporte\s+inicial\s+(?:de\s+)?(?:es\s+)?(?:de\s+)?([A-Z]{2,3})\s*(\d{1,3}(?:[\.,]\d{3})*(?:[\.,]\d+)?)', texto_busqueda, re.IGNORECASE)
-                        if match_aporte:
-                            try:
-                                moneda = match_aporte.group(1).upper()
-                                monto_str = match_aporte.group(2).replace('.', '').replace(',', '.')
-                                monto_float = float(monto_str)
-
-                                if moneda in ['UF', 'CLP', 'USD'] and monto_float > 0:
-                                    resultado['monto_minimo'] = f"{monto_float:,.0f} {moneda}"
-                                    resultado['monto_minimo_moneda'] = moneda
-                                    resultado['monto_minimo_valor'] = monto_float
-                                    campos_extraidos += 1
-                                    logger.info(f"[PDF EXTENDED] Monto mínimo (patrón 7 - aporte): {resultado['monto_minimo']}")
-                                    break
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error al parsear monto mínimo: {e}")
-                                pass
+                if inversion_min_data:
+                    resultado['monto_minimo'] = inversion_min_data['monto_minimo']
+                    resultado['monto_minimo_moneda'] = inversion_min_data['moneda']
+                    resultado['monto_minimo_valor'] = inversion_min_data['valor']
+                    campos_extraidos += 1
 
                 # ============================================================
                 # PATRÓN 6: RENTABILIDAD HISTÓRICA (ULTRA-FLEXIBLE)
@@ -2242,51 +2797,30 @@ class FondosMutuosProcessor:
                         logger.debug(f"[PDF] Error parseando rentabilidad años: {e}")
 
                 # ============================================================
-                # PATRÓN 7: PATRIMONIO DEL FONDO (IMPROVED - SEPARATE FONDO vs SEDE)
+                # 🔹 PATRÓN 7: PATRIMONIO FONDO Y SERIE (REFACTORIZADO - FUNCIONES INDEPENDIENTES)
                 # ============================================================
-                # Distinguish between patrimonio_fondo (total fund) and patrimonio_sede (series/class)
-                for linea in lineas:
-                    linea_lower = linea.lower()
+                # Usar funciones extractoras independientes (ya normalizadas)
 
-                    # Pattern A: Patrimonio Serie (specific to this serie/class)
-                    if 'patrimonio serie' in linea_lower or 'patrimonio de la serie' in linea_lower:
-                        match_sede = re.search(r'([A-Z]{3})?\s*\$?\s*([\d.,]+)', linea)
-                        if match_sede:
-                            try:
-                                moneda = match_sede.group(1) or resultado.get('moneda') or 'CLP'
-                                monto_str = match_sede.group(2).replace('.', '').replace(',', '')
-                                monto = float(monto_str)
+                patrimonio_fondo_data = self._extract_patrimonio_fondo(texto_completo)
+                patrimonio_serie_data = self._extract_patrimonio_serie(texto_completo)
 
-                                resultado['patrimonio_sede'] = monto
-                                resultado['patrimonio_moneda'] = moneda
-                                campos_extraidos += 1
-                                logger.info(f"[PDF] Patrimonio SEDE: {moneda} {monto:,.0f}")
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error parseando patrimonio sede: {e}")
-                                continue
+                if patrimonio_fondo_data:
+                    resultado['patrimonio_fondo'] = patrimonio_fondo_data['patrimonio']
+                    resultado['patrimonio_moneda'] = patrimonio_fondo_data['moneda']
+                    campos_extraidos += 1
 
-                    # Pattern B: Patrimonio Total / Patrimonio Fondo (entire fund)
-                    elif 'patrimonio total' in linea_lower or 'patrimonio del fondo' in linea_lower or 'patrimonio fondo' in linea_lower:
-                        match_fondo = re.search(r'([A-Z]{3})?\s*\$?\s*([\d.,]+)', linea)
-                        if match_fondo:
-                            try:
-                                moneda = match_fondo.group(1) or resultado.get('moneda') or 'CLP'
-                                monto_str = match_fondo.group(2).replace('.', '').replace(',', '')
-                                monto = float(monto_str)
-
-                                resultado['patrimonio_fondo'] = monto
-                                resultado['patrimonio_moneda'] = moneda
-                                campos_extraidos += 1
-                                logger.info(f"[PDF] Patrimonio FONDO: {moneda} {monto:,.0f}")
-                            except ValueError as e:
-                                logger.debug(f"[PDF] Error parseando patrimonio fondo: {e}")
-                                continue
+                if patrimonio_serie_data:
+                    resultado['patrimonio_serie'] = patrimonio_serie_data['patrimonio']
+                    # Solo actualizar moneda si no existe o coincide
+                    if not resultado.get('patrimonio_moneda'):
+                        resultado['patrimonio_moneda'] = patrimonio_serie_data['moneda']
+                    campos_extraidos += 1
 
                 # Legacy mapping: keep 'patrimonio' for backwards compatibility
                 if resultado.get('patrimonio_fondo'):
                     resultado['patrimonio'] = resultado['patrimonio_fondo']
-                elif resultado.get('patrimonio_sede'):
-                    resultado['patrimonio'] = resultado['patrimonio_sede']
+                elif resultado.get('patrimonio_serie'):
+                    resultado['patrimonio'] = resultado['patrimonio_serie']
 
                 # ============================================================
                 # PATRÓN 8: COMPOSICIÓN DE PORTAFOLIO (Mejorada con patrones alternativos)
@@ -2327,9 +2861,6 @@ class FondosMutuosProcessor:
                 # Logging cuando Patrón 1 falla
                 if not composicion_detallada:
                     logger.debug("[PDF] Patrón 1 de composición no encontró matches, probando patrón 2...")
-
-                # Patrón 2: Tabla con columnas "Instrumento | Porcentaje" o similar
-                # Buscar sección "Composición de Cartera" o "Inversiones"
                 if not composicion:
                     logger.info("[PDF EXTENDED] Patrón 1 no encontró composición, intentando Patrón 2 (tabla)...")
                     en_seccion_composicion = False
@@ -2630,7 +3161,6 @@ class FondosMutuosProcessor:
                 fechas_parsed = []
                 for fecha_str in fechas_encontradas:
                     try:
-                        # FIX 6.1: Intentar formato largo (YYYY) primero, luego corto (YY)
                         fecha_normalizada = fecha_str.replace('/', '-')
                         try:
                             fecha = datetime.strptime(fecha_normalizada, '%d-%m-%Y')
@@ -2656,9 +3186,6 @@ class FondosMutuosProcessor:
                 resultado['estado_fondo'] = 'Fusionado'
 
             logger.info(f"[CMF STATUS] Estado fondo: {resultado['estado_fondo']}")
-
-            # Pattern 3: Try to extract valor_cuota (current share value)
-            # Look for patterns like "Valor cuota: $1.234,56" or similar
             valor_pattern = r'valor\s+cuota[:\s]+\$?\s*([\d.,]+)'
             valor_match = re.search(valor_pattern, texto_lower)
             if valor_match:
@@ -2668,8 +3195,6 @@ class FondosMutuosProcessor:
                     logger.info(f"[CMF STATUS] Valor cuota: {resultado['valor_cuota']}")
                 except ValueError:
                     pass
-
-            # FIX 6.2: Fallback pestania=1 si no se encontró fecha en pestania=7
             if not resultado['fecha_valor_cuota']:
                 logger.info(f"[CMF STATUS] No se encontró fecha en pestania=7, intentando fallback pestania=1...")
                 url_fallback = f"https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut={rut}&tipoentidad=RGFMU&pestania=1"
@@ -2768,11 +3293,7 @@ class FondosMutuosProcessor:
         Returns:
             Dict con datos extraídos
         """
-        # Llamar a la función extendida
         resultado_extendido = self._extract_extended_data_from_pdf(pdf_path)
-
-        # FIX: Return ALL extracted fields including rentabilidad_12m, composicion_detallada, etc.
-        # The old version was losing critical data by only returning a subset of fields
         return resultado_extendido
 
     def _get_fintual_data(self, fondo_id: str) -> Optional[Dict]:
@@ -2815,8 +3336,6 @@ class FondosMutuosProcessor:
             if not fondo_encontrado:
                 logger.warning(f"Fondo '{fondo_id}' no encontrado en Fintual")
                 return None
-
-            # Extraer datos de CAPA 1
             attrs = fondo_encontrado.get('attributes', {})
             conceptual_asset_id = fondo_encontrado.get('id')
 
@@ -2900,10 +3419,6 @@ class FondosMutuosProcessor:
                         continue
 
                     soup = BeautifulSoup(response.content, 'html.parser')
-
-                    # Método 1: Buscar en scripts JavaScript
-                    # Formato esperado: var fondos_96767630=new Array("Seleccione...","9049-2   DEPÓSITO PLUS G",...)
-                    # IMPORTANTE: Buscar en TODOS los scripts (CMF usa type="text/JavaScript" con J mayúscula)
                     scripts = soup.find_all('script')
                     for script in scripts:
                         if script.string and 'fondos_' in script.string:
@@ -3133,8 +3648,6 @@ class FondosMutuosProcessor:
                     'duracion': ['duracion', 'duration', 'plazo'],
                     'volatilidad': ['volatilidad', 'volatility', 'riesgo']
                 }
-#sera en esta parte que faltara el perfil de riesgo / tolerancia al riesgo 
-                # Extraer TODOS los datos numéricos encontrados
                 for table in tables:
                     rows = table.find_all('tr')
                     for row in rows:
@@ -3544,21 +4057,6 @@ class FondosMutuosProcessor:
         else:
             return 'Otros Instrumentos'
 
-    def _generate_sample_portfolio(self, fund_info: Dict) -> Dict:
-        """
-        ELIMINADO: Generar cartera de muestra basada en el nombre del fondo
-
-        Esta función generaba datos FALSOS. Ahora retorna error explícito.
-        NO SE DEBEN INVENTAR DATOS DE COMPOSICIÓN DE PORTAFOLIO.
-        """
-        logger.error("[DATOS FALSOS BLOQUEADOS] No se puede generar cartera simulada")
-        return {
-            'composicion_portafolio': [],
-            'error': 'No hay datos reales de composición disponibles',
-            'is_sample': False,
-            'data_source': 'ERROR: No se pudo obtener datos reales'
-        }
-
     def _extract_numeric_value(self, text: str) -> Optional[float]:
         """Extraer valor numérico de un texto"""
         try:
@@ -3651,7 +4149,7 @@ class FondosMutuosProcessor:
     def _calculate_fund_metrics(self, data: Dict) -> Dict:
         """Calcular métricas avanzadas del fondo mutuo"""
         metrics = {
-            'clasificacion_riesgo_detallada': '', # Antes salia "medio" ( lo cual estaba generado por ia) ver en los logs si cambio algo dejarlo vacio
+            'clasificacion_riesgo_detallada': '', 
             'perfil_inversionista_ideal': '',
             'horizonte_inversion_recomendado': '',
             'ventajas_principales': [],
@@ -3669,16 +4167,12 @@ class FondosMutuosProcessor:
             # Clasificación de riesgo detallada - SOLO basada en datos reales
             perfil_riesgo = data.get('perfil_riesgo', None)
 
-            # ETL FIX: NO inferir desde nombre del fondo
-            # Usar clasificación oficial del CMF/PDF o dejar como None
             if perfil_riesgo and perfil_riesgo != 'N/A':
                 metrics['clasificacion_riesgo_detallada'] = perfil_riesgo
             else:
                 metrics['clasificacion_riesgo_detallada'] = None
 
-            # NO GENERAR PERFILES/HORIZONTES/VENTAJAS GENÉRICAS
-            # Estos deben venir del documento oficial del fondo o IA con contexto real
-            # FIX: Usar datos extraídos del PDF, no hardcodear
+       
             metrics['perfil_inversionista_ideal'] = data.get('perfil_inversionista_ideal', None)
             metrics['horizonte_inversion_recomendado'] = data.get('horizonte_inversion', None)
             metrics['horizonte_inversion_meses'] = data.get('horizonte_inversion_meses', None)
@@ -3698,8 +4192,6 @@ class FondosMutuosProcessor:
                     'distribucion_por_tipo': self._analyze_asset_distribution(composicion)
                 }
 
-            # NO GENERAR PROYECCIONES - Solo usar datos reales
-            # Las proyecciones requieren datos históricos reales, no estimaciones
             rentabilidad_real = data.get('rentabilidad_anual')
 
             if rentabilidad_real is not None:
@@ -3712,9 +4204,6 @@ class FondosMutuosProcessor:
                     'error': 'No hay datos de rentabilidad disponibles'
                 }
 
-            # NO INVENTAR COSTOS - Solo usar datos scrapeados del PDF/CMF
-            # Las comisiones deben extraerse de los documentos oficiales del fondo
-            # Return actual comisiones if extracted
             comisiones = {}
             if data.get('comision_administracion') is not None:
                 comisiones['comision_administracion'] = data['comision_administracion']
@@ -3725,9 +4214,6 @@ class FondosMutuosProcessor:
                 metrics['costos_estimados'] = {'error': 'Costos no disponibles'}
             else:
                 metrics['costos_estimados'] = comisiones
-
-            # NO INCLUIR benchmarks sin datos reales
-            # Los benchmarks requieren cotizaciones en tiempo real
             metrics['comparacion_benchmarks'] = {
                 'nota': 'Comparación con benchmarks requiere datos de mercado actualizados'
             }
@@ -3754,20 +4240,11 @@ class FondosMutuosProcessor:
 
         return distribution
 
-    def _estimate_volatility(self, tipo_fondo: str) -> Optional[float]:
-        """
-        ELIMINADO: Estimar volatilidad anual basada en tipo de fondo
-        La volatilidad NO se puede inventar, debe calcularse de datos históricos reales
-        """
-        logger.warning("[DATOS INVENTADOS BLOQUEADOS] No se puede estimar volatilidad sin datos históricos")
-        return None
-
     def _calculate_data_quality_score(self, data: Dict) -> Dict:
         """
         Calculate a data quality score (0-100) based on field completeness.
         Returns dict with score, level, and breakdown by category.
         """
-        # Define critical, important, and optional fields
         critical_fields = ['nombre', 'run', 'rut_base', 'tipo_fondo', 'perfil_riesgo']
         important_fields = ['horizonte_inversion', 'tolerancia_riesgo', 'composicion_portafolio',
                             'rentabilidad_12m', 'comision_administracion']
@@ -3835,298 +4312,158 @@ class FondosMutuosProcessor:
         return ' | '.join(confidence_warnings) if confidence_warnings else 'Ninguna'
 
     def _generate_excel(self, data: Dict) -> None:
-        """Generar archivo Excel AVANZADO con análisis completo del fondo"""
+        """
+        Generar archivo Excel con estructura de 2 hojas según contrato:
+        - Hoja 1: Datos del Fondo (13 columnas - Flat Table Contract)
+        - Hoja 2: Composición Portafolio (Activo, Tipo, Porcentaje)
+        """
         try:
-            # Calcular métricas avanzadas
-            metrics = self._calculate_fund_metrics(data)
+            # ============================================================
+            # HOJA 1: DATOS DEL FONDO - 13 COLUMNAS (FLAT TABLE CONTRACT)
+            # ============================================================
 
-            # Hoja 1: Resumen Ejecutivo
-            resumen_data = {
-                'Aspecto': [
-                    'Nombre del Fondo',
-                    'Nombre en CMF',
-                    'RUN del Fondo',
-                    'RUT Base',
-                    'Estado del Fondo',
-                    'Fecha Valor Cuota',
-                    'Tipo de Fondo',
-                    'Perfil de Riesgo',
-                    'Escala de Riesgo (R1-R7)',
-                    'Tolerancia al Riesgo',
-                    'Patrimonio',
-                    'Comisión Administración (%)',
-                    'Comisión Rescate (%)',
-                    'Clasificación Detallada',
-                    'Rentabilidad 12 Meses (%)',
-                    'Rentabilidad 24 Meses (%)',
-                    'Rentabilidad 36 Meses (%)',
-                    'Fondo Rescatable',
-                    'Plazo de Rescate',
-                    'Duración del Fondo',
-                    'Monto Mínimo',
-                    'Fuente de Datos',
-                    'Fecha de Análisis',
-                    'Perfil Inversionista Ideal',
-                    'Horizonte Recomendado',
-                    'Horizonte en Meses'
-                ],
-                'Detalle': [
-                    data.get('nombre', 'Sin nombre'),
-                    data.get('nombre_cmf', 'No registrado en CMF'),
-                    data.get('run', 'No disponible en fuentes'),
-                    data.get('rut_base', 'No disponible en fuentes'),
-                    data.get('estado_fondo', 'Estado desconocido'),
-                    data.get('fecha_valor_cuota', 'Fecha no disponible'),
-                    data.get('tipo_fondo', 'Tipo no extraído'),
-                    data.get('perfil_riesgo', 'Perfil no extraído'),
-                    data.get('perfil_riesgo_escala', 'No disponible'),
-                    data.get('tolerancia_riesgo', 'No especificado en PDF'),
-                    data.get('patrimonio', 'No disponible'),
-                    f"{data.get('comision_administracion', 0):.4f}" if data.get('comision_administracion') else 'No extraída',
-                    f"{data.get('comision_rescate', 0):.4f}" if data.get('comision_rescate') else 'No extraída',
-                    metrics.get('clasificacion_riesgo_detallada', 'No clasificado'),
-                    f"{data.get('rentabilidad_12m', 0):.2%}" if data.get('rentabilidad_12m') else 'No disponible',
-                    f"{data.get('rentabilidad_24m', 0):.2%}" if data.get('rentabilidad_24m') else 'No disponible',
-                    f"{data.get('rentabilidad_36m', 0):.2%}" if data.get('rentabilidad_36m') else 'No disponible',
-                    'Sí' if data.get('fondo_rescatable') is True else 'No' if data.get('fondo_rescatable') is False else 'No especificado',
-                    data.get('plazos_rescates', 'No especificado'),
-                    data.get('duracion', 'No especificada'),
-                    data.get('monto_minimo', 'No especificado'),
-                    'CMF Chile + Scraping Web' if data.get('fuente_cmf') else 'ERROR: Datos CMF no disponibles',
-                    datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                    metrics.get('perfil_inversionista_ideal') if metrics.get('perfil_inversionista_ideal') else 'No determinado',
-                    metrics.get('horizonte_inversion_recomendado') if metrics.get('horizonte_inversion_recomendado') else 'No especificado en PDF',
-                    metrics.get('horizonte_inversion_meses') if metrics.get('horizonte_inversion_meses') else 'No determinado'
-                ]
+            # Column 1: Nombre del Fondo
+            nombre_fondo = data.get('nombre', data.get('nombre_cmf', 'N/A'))
+
+            # Column 2: Serie
+            serie = data.get('serie_fondo', 'N/A')
+
+            # Column 3: Administrador
+            administrador = data.get('administradora', 'N/A')
+
+            # Column 4: Descripción inBee del fondo
+            descripcion = data.get('descripcion_amigable', 'N/A')
+
+            # Column 5: Tiempo de rescate
+            # FIX: Use correct field name 'tiempo_rescate' instead of 'plazos_rescates'
+            tiempo_rescate = data.get('tiempo_rescate', 'N/A')
+            if tiempo_rescate and tiempo_rescate != 'N/A':
+                # Format as "X días" if numeric
+                if isinstance(tiempo_rescate, (int, float)):
+                    tiempo_rescate = f"{int(tiempo_rescate)} días"
+                elif isinstance(tiempo_rescate, str) and tiempo_rescate.replace('.','').replace(',','').isdigit():
+                    tiempo_rescate = f"{tiempo_rescate} días"
+
+            # Column 6: Horizonte de inversión
+            horizonte = data.get('horizonte_inversion', 'N/A')
+            if horizonte and horizonte != 'N/A':
+                if isinstance(horizonte, (int, float)):
+                    horizonte = f"{int(horizonte)} años"
+
+            # Column 7: Tolerancia al riesgo
+            tolerancia = data.get('tolerancia_riesgo', data.get('perfil_riesgo', 'N/A'))
+
+            # Column 8: Moneda
+            moneda = data.get('moneda', 'N/A')
+
+            # Column 9: Patrimonio Fondo
+            patrimonio_fondo = data.get('patrimonio_fondo', 'N/A')
+            if patrimonio_fondo and patrimonio_fondo != 'N/A' and isinstance(patrimonio_fondo, (int, float)):
+                moneda_patrimonio = data.get('patrimonio_moneda', 'CLP')
+                patrimonio_fondo = f"{moneda_patrimonio} {patrimonio_fondo:,.0f}"
+
+            # Column 10: Patrimonio Serie
+            patrimonio_serie = data.get('patrimonio_serie', 'N/A')
+            if patrimonio_serie and patrimonio_serie != 'N/A' and isinstance(patrimonio_serie, (int, float)):
+                moneda_patrimonio = data.get('patrimonio_moneda', 'CLP')
+                patrimonio_serie = f"{moneda_patrimonio} {patrimonio_serie:,.0f}"
+
+            # Column 11: TAC (convert from decimal to percentage string)
+            tac = data.get('TAC', 'N/A')
+            if tac and tac != 'N/A' and isinstance(tac, (int, float)):
+                tac = f"{tac * 100:.2f}%"
+
+            # Column 12: TAC Industria (convert from decimal to percentage string)
+            tac_industria = data.get('TAC_industria', 'N/A')
+            if tac_industria and tac_industria != 'N/A' and isinstance(tac_industria, (int, float)):
+                tac_industria = f"{tac_industria * 100:.2f}%"
+
+            # Column 13: Inversión mínima
+            inversion_minima = data.get('monto_minimo', 'N/A')
+
+            # Construct 13-column flat table (ONE ROW for this fund)
+            datos_fondo = {
+                'Nombre del Fondo': [nombre_fondo],
+                'Serie': [serie],
+                'Administrador': [administrador],
+                'Descripción inBee del fondo': [descripcion],
+                'Tiempo de rescate': [tiempo_rescate],
+                'Horizonte de inversión': [horizonte],
+                'Tolerancia al riesgo': [tolerancia],
+                'Moneda': [moneda],
+                'Patrimonio Fondo': [patrimonio_fondo],
+                'Patrimonio Serie': [patrimonio_serie],
+                'TAC': [tac],
+                'TAC Industria': [tac_industria],
+                'Inversión mínima': [inversion_minima]
             }
 
-            # Hoja 2: Composición del Portafolio
+            # ============================================================
+            # HOJA 2: COMPOSICIÓN DEL PORTAFOLIO
+            # ============================================================
             composicion = data.get('composicion_portafolio', [])
             if composicion and len(composicion) > 0:
+                # FIX: Convert decimal to percentage (0.23 → 23%)
+                # Porcentajes are stored as decimals (0.23 for 23%), need to convert to percentages
+                porcentajes_formatted = []
+                for item in composicion:
+                    porcentaje_decimal = item.get('porcentaje', 0)
+                    # Convert decimal to percentage (0.23 → 23.0)
+                    porcentaje_pct = porcentaje_decimal * 100
+                    porcentajes_formatted.append(f"{porcentaje_pct:.2f}%")
+
                 composicion_data = {
                     'Activo/Instrumento': [item.get('activo', 'Sin nombre') for item in composicion],
-                    'Tipo': [item.get('tipo_activo', 'No clasificado') for item in composicion],
-                    'Porcentaje': [item.get('porcentaje', 0) for item in composicion]
+                    'Tipo': [item.get('tipo_activo', self._classify_investment_type(item.get('activo', ''))) for item in composicion],
+                    'Porcentaje': porcentajes_formatted
                 }
 
                 # Add summary row
-                total_porcentaje = sum([item.get('porcentaje', 0) for item in composicion])
+                total_porcentaje_decimal = sum([item.get('porcentaje', 0) for item in composicion])
+                total_porcentaje_pct = total_porcentaje_decimal * 100
                 composicion_data['Activo/Instrumento'].append('TOTAL')
                 composicion_data['Tipo'].append('-')
-                composicion_data['Porcentaje'].append(total_porcentaje)
+                composicion_data['Porcentaje'].append(f"{total_porcentaje_pct:.2f}%")
 
                 # Add validation warning if total != 100%
-                if abs(total_porcentaje - 100.0) > 5.0:
+                if abs(total_porcentaje_pct - 100.0) > 5.0:
                     composicion_data['Activo/Instrumento'].append('⚠ NOTA')
                     composicion_data['Tipo'].append('Advertencia')
-                    composicion_data['Porcentaje'].append('')
-                    logger.warning(f"[EXCEL] Composición no suma 100%: {total_porcentaje:.2f}%")
+                    composicion_data['Porcentaje'].append(f'La suma es {total_porcentaje_pct:.2f}%, debería ser ~100%')
+                    logger.warning(f"[EXCEL] Composición no suma 100%: {total_porcentaje_pct:.2f}%")
             else:
                 composicion_data = {
                     'Activo/Instrumento': ['No se pudo extraer composición del PDF'],
                     'Tipo': ['Verifique el folleto informativo manualmente'],
-                    'Porcentaje': ['']
+                    'Porcentaje': ['N/A']
                 }
 
-            # Hoja 3: Análisis de Riesgo y Rentabilidad - SOLO DATOS REALES
-            proyeccion = metrics.get('proyeccion_rentabilidad', {})
-            diversificacion = metrics.get('analisis_diversificacion', {})
+            # ============================================================
+            # GENERAR ARCHIVO EXCEL CON 2 HOJAS
+            # ============================================================
+            rut_value = data.get('rut_base') or data.get('rut') or data.get('run', '').split('-')[0] if data.get('run') else 'NORUN'
+            serie_value = data.get('serie_fondo', 'UNICA')
+            nombre_base = data.get('nombre', data.get('nombre_cmf', 'fondo_desconocido'))
+            nombre_limpio = nombre_base.replace(' ', '_').replace('/', '_').replace('\\', '_')
+            nombre_limpio = ''.join(c for c in nombre_limpio if c.isalnum() or c in ['_', '-'])[:50]  
+            output_filename = f'fondo_{rut_value}_{serie_value}_{nombre_limpio}.xlsx'
+            excel_dir = os.path.join(self.base_dir, 'outputs', 'excel')
+            os.makedirs(excel_dir, exist_ok=True)
+            output_path = os.path.join(excel_dir, output_filename)
 
-            # Solo incluir métricas CALCULADAS (no inventadas)
-            metricas_lista = []
-            valores_lista = []
-            interpretaciones_lista = []
-
-            # Rentabilidad real (si existe)
-            if 'rentabilidad_real_anual' in proyeccion:
-                metricas_lista.append('Rentabilidad Anual Real')
-                valores_lista.append(f"{proyeccion['rentabilidad_real_anual']:.2%}")
-                interpretaciones_lista.append('Rentabilidad histórica - No garantiza rendimiento futuro')
-
-            # Análisis de diversificación (CALCULADO de composición real)
-            if diversificacion:
-                if 'nivel_diversificacion' in diversificacion:
-                    metricas_lista.append('Nivel de Diversificación')
-                    valores_lista.append(diversificacion.get('nivel_diversificacion', 'N/A'))
-                    interpretaciones_lista.append('Nivel de distribución del riesgo (calculado)')
-
-                if 'total_activos' in diversificacion:
-                    metricas_lista.append('Total de Activos')
-                    valores_lista.append(str(diversificacion.get('total_activos', 'N/A')))
-                    interpretaciones_lista.append('Cantidad de instrumentos diferentes')
-
-                if 'concentracion_maxima' in diversificacion:
-                    metricas_lista.append('Concentración Máxima')
-                    valores_lista.append(f"{diversificacion.get('concentracion_maxima', 0):.2%}")
-                    interpretaciones_lista.append('Máxima exposición a un solo activo')
-
-            # Si no hay datos, mostrar mensaje
-            if not metricas_lista:
-                metricas_lista = ['Sin Datos Disponibles']
-                valores_lista = ['N/A']
-                interpretaciones_lista = ['Requiere datos de scraping de CMF/PDFs']
-
-            riesgo_rentabilidad_data = {
-                'Métrica': metricas_lista,
-                'Valor': valores_lista,
-                'Interpretación': interpretaciones_lista
-            }
-
-            # Hoja 4: Ventajas y Desventajas - SOLO SI HAY DATOS REALES
-            ventajas = metrics.get('ventajas_principales', [])
-            desventajas = metrics.get('desventajas_principales', [])
-
-            # Solo crear hoja si hay datos reales (no listas vacías)
-            if ventajas or desventajas:
-                max_items = max(len(ventajas), len(desventajas), 1)
-                ventajas.extend([''] * (max_items - len(ventajas)))
-                desventajas.extend([''] * (max_items - len(desventajas)))
-
-                ventajas_desventajas_data = {
-                    'Ventajas': ventajas,
-                    'Desventajas': desventajas
-                }
-            else:
-                # No hay ventajas/desventajas reales
-                ventajas_desventajas_data = {
-                    'Nota': ['Ventajas y desventajas requieren análisis del documento oficial del fondo']
-                }
-
-            # Hoja 5: Descripción Generada por IA
-            descripcion_data = {
-                'Sección': ['Descripción Completa del Fondo'],
-                'Contenido': [data.get('descripcion_amigable', 'Descripción no disponible')]
-            }
-
-            # Hoja 6: Metadatos de Extracción (NUEVO)
-            # Esta hoja documenta la procedencia de los datos y confiabilidad de la extracción
-
-            # Build CMF URL if RUT available
-            cmf_url = 'No disponible'
-            if data.get('rut_base'):
-                rut_base = data['rut_base']
-                cmf_url = f"https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut={rut_base}&grupo=&tipoentidad=RGFMU&row=&vig=VI&control=svs&pestania=1&tpl=alt"
-
-            # Calculate data quality score
-            quality = self._calculate_data_quality_score(data)
-
-            metadata_data = {
-                'Campo': [
-                    'Timestamp Extracción',
-                    'Método Extracción PDF',
-                    'Confianza Extracción',
-                    'Calidad de Datos (0-100)',
-                    'Nivel de Calidad',
-                    'Campos Críticos (%)',
-                    'Campos Importantes (%)',
-                    'PDF Procesado',
-                    'Fuente CMF',
-                    'Fuente Fintual',
-                    'URL CMF Fondo',
-                    'Campos Extraídos PDF',
-                    'Total Páginas PDF',
-                    'Caracteres Extraídos',
-                    'Composición Detectada',
-                    'RUN Validado',
-                    'Estado Fondo',
-                    'Fuentes de Datos',
-                    'Advertencias'
-                ],
-                'Valor': [
-                    datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                    data.get('extraction_method', 'pdfplumber'),
-                    data.get('extraction_confidence', 'unknown'),
-                    quality['score'],
-                    quality['level'],
-                    quality['critical_pct'],
-                    quality['important_pct'],
-                    'Sí' if data.get('pdf_procesado') else 'No',
-                    'Sí' if data.get('fuente_cmf') else 'No',
-                    'Sí' if data.get('fintual_match') else 'No',
-                    cmf_url,
-                    f"{len([k for k, v in data.items() if v and k not in ['texto_completo', 'composicion_portafolio', 'composicion_detallada']])}",
-                    data.get('total_paginas_pdf', 'N/A'),
-                    len(data.get('texto_completo', '')) if data.get('texto_completo') else 0,
-                    f"{len(data.get('composicion_portafolio', []))} activos",
-                    'Sí' if data.get('run') and data.get('rut_base') else 'No',
-                    data.get('estado_fondo', 'Desconocido'),
-                    ', '.join([f"{k}: {v}" for k, v in data.get('data_sources', {}).items()]) if data.get('data_sources') else 'No rastreado',
-                    self._generate_confidence_warnings(data)
-                ],
-                'Descripción': [
-                    'Fecha y hora de la extracción de datos',
-                    'Método usado para extraer texto del PDF (pdfplumber u OCR)',
-                    'Nivel de confianza en los datos extraídos (high/medium/low)',
-                    'Score cuantitativo de calidad (0-100) basado en completitud',
-                    'Nivel cualitativo: Excelente/Buena/Regular/Baja',
-                    'Porcentaje de campos críticos extraídos (nombre, RUN, tipo, riesgo)',
-                    'Porcentaje de campos importantes extraídos (horizonte, tolerancia, etc)',
-                    'Si se procesó correctamente el PDF del folleto informativo',
-                    'Si se obtuvieron datos del sitio CMF Chile',
-                    'Si el fondo existe en la API de Fintual',
-                    'URL directa a la ficha del fondo en CMF (clickeable)',
-                    'Cantidad de campos con datos válidos extraídos del PDF',
-                    'Número total de páginas del PDF procesado',
-                    'Cantidad de caracteres extraídos del PDF (indicador de calidad)',
-                    'Número de activos detectados en la composición del portafolio',
-                    'Si se validó el RUN del fondo contra múltiples fuentes',
-                    'Estado operacional del fondo (Vigente/Liquidado/Fusionado)',
-                    'Origen de cada campo extraído (trazabilidad completa)',
-                    'Indicaciones sobre la calidad de los datos'
-                ]
-            }
-
-            # Crear archivo Excel con todas las hojas
-            fondo_nombre = data.get('nombre', 'fondo_desconocido').replace(' ', '_').replace('/', '_')
-            output_path = f'outputs/analisis_completo_fondo_{fondo_nombre}.xlsx'
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            logger.info(f"[EXCEL] Generando archivo: {output_filename}")
+            logger.info(f"[EXCEL] RUT={rut_value}, Serie={serie_value}, Nombre={nombre_base}")
 
             with pd.ExcelWriter(output_path, engine='openpyxl') as writer:
-                # Escribir todas las hojas
-                pd.DataFrame(resumen_data).to_excel(writer, sheet_name='Resumen Ejecutivo', index=False)
-                pd.DataFrame(composicion_data).to_excel(writer, sheet_name='Composición Portafolio', index=False)
-                pd.DataFrame(riesgo_rentabilidad_data).to_excel(writer, sheet_name='Riesgo y Rentabilidad', index=False)
-                pd.DataFrame(ventajas_desventajas_data).to_excel(writer, sheet_name='Ventajas y Desventajas', index=False)
-                pd.DataFrame(descripcion_data).to_excel(writer, sheet_name='Descripción IA', index=False)
-                pd.DataFrame(metadata_data).to_excel(writer, sheet_name='Metadatos Extracción', index=False)
+                # Hoja 1: Datos del Fondo (13 columnas)
+                df_datos = pd.DataFrame(datos_fondo)
+                df_datos.to_excel(writer, sheet_name='Datos del Fondo', index=False)
 
-                # Add error sheet if extraction had errors
-                if data.get('error'):
-                    error_data = {
-                        'Tipo de Error': [],
-                        'Descripción': [],
-                        'Recomendación': []
-                    }
+                # Hoja 2: Composición Portafolio
+                df_composicion = pd.DataFrame(composicion_data)
+                df_composicion.to_excel(writer, sheet_name='Composición Portafolio', index=False)
 
-                    error_str = data['error']
-
-                    # Parse error string and provide recommendations
-                    if 'Fintual' in error_str:
-                        error_data['Tipo de Error'].append('API Fintual')
-                        error_data['Descripción'].append('Fondo no encontrado en Fintual')
-                        error_data['Recomendación'].append('Datos RUN/RUT pueden estar incompletos. Verificar en CMF.')
-
-                    if 'CMF' in error_str:
-                        error_data['Tipo de Error'].append('CMF Scraping')
-                        error_data['Descripción'].append('Fondo no encontrado en sitio CMF')
-                        error_data['Recomendación'].append('Verificar que el nombre del fondo sea correcto.')
-
-                    if 'PDF' in error_str or data.get('extraction_confidence') == 'low':
-                        error_data['Tipo de Error'].append('Extracción PDF')
-                        error_data['Descripción'].append('Datos extraídos con baja confianza')
-                        error_data['Recomendación'].append('Revisar folleto informativo manualmente.')
-
-                    if error_data['Tipo de Error']:
-                        df_errores = pd.DataFrame(error_data)
-                        df_errores.to_excel(writer, sheet_name='Errores y Advertencias', index=False)
-
-                        # Format error sheet
-                        worksheet_err = writer.sheets['Errores y Advertencias']
-                        worksheet_err.column_dimensions['A'].width = 20
-                        worksheet_err.column_dimensions['B'].width = 50
-                        worksheet_err.column_dimensions['C'].width = 50
-
-                # Ajustar formato
+                # Auto-ajustar ancho de columnas
                 for sheet_name in writer.sheets:
                     worksheet = writer.sheets[sheet_name]
                     for column in worksheet.columns:
@@ -4134,25 +4471,23 @@ class FondosMutuosProcessor:
                         column_letter = column[0].column_letter
                         for cell in column:
                             try:
-                                cell_length = len(str(cell.value))
-                                if cell_length > max_length:
-                                    max_length = cell_length
-                            except Exception as e:
-                                logger.debug(f"[EXCEL] Error calculando largo de celda: {e}")
+                                if cell.value:
+                                    cell_length = len(str(cell.value))
+                                    if cell_length > max_length:
+                                        max_length = cell_length
+                            except:
                                 pass
-                        # Set reasonable defaults if calculation fails
-                        if max_length == 0:
-                            if sheet_name == 'Resumen Ejecutivo':
-                                worksheet.column_dimensions[column_letter].width = 30  # Field names
-                            else:
-                                worksheet.column_dimensions[column_letter].width = 20  # Default
-                        else:
-                            adjusted_width = min(max_length + 2, 100)
+
+                        # Set column width with reasonable bounds
+                        if max_length > 0:
+                            adjusted_width = min(max_length + 2, 80)
                             worksheet.column_dimensions[column_letter].width = adjusted_width
+                        else:
+                            worksheet.column_dimensions[column_letter].width = 15
 
-            logger.info(f"✓ Archivo Excel generado: {output_path}")
+            logger.info(f" Archivo Excel generado: {output_path}")
 
-            # ETL FIX: Validar que el archivo Excel fue creado correctamente
+            # Validar que el archivo Excel fue creado correctamente
             if not os.path.exists(output_path):
                 raise RuntimeError(f"Archivo Excel no fue creado: {output_path}")
 
@@ -4163,7 +4498,7 @@ class FondosMutuosProcessor:
             logger.info(f"✓ Validación exitosa: Archivo Excel existe y tiene {file_size} bytes")
 
         except Exception as e:
-            logger.error(f"❌ ERROR CRÍTICO generando Excel: {e}")
+            logger.error(f" ERROR CRÍTICO generando Excel: {e}")
             # NO USAR FALLBACK - Propagar error para que sea visible
             raise RuntimeError(f"Fallo en generación de Excel: {e}") from e
 
@@ -4192,7 +4527,9 @@ class FondosMutuosProcessor:
             }
 
             fondo_nombre = data.get('nombre', 'fondo_desconocido').replace(' ', '_')
-            output_path = f'outputs/fondo_simple_{fondo_nombre}.xlsx'
+            excel_dir = os.path.join(self.base_dir, 'outputs', 'excel')
+            os.makedirs(excel_dir, exist_ok=True)
+            output_path = os.path.join(excel_dir, f'fondo_simple_{fondo_nombre}.xlsx')
             pd.DataFrame(simple_data).to_excel(output_path, index=False)
             logger.info(f"Archivo Excel simple generado: {output_path}")
 
@@ -4211,23 +4548,21 @@ class FondosMutuosProcessor:
         """
         logger.info(f" INICIANDO PROCESAMIENTO CON SCRAPING REAL para: {fondo_id}")
 
-        # FIX: Initialize with None (null in JSON) for missing data, not empty strings
-        # ETL Compliance: Return null for absent fields, not ""
         resultado = {
             'fondo_id': fondo_id,
-            'nombre': None,  # Changed from '' to None
-            'nombre_cmf': None,  # Changed from '' to None
+            'nombre': None, 
+            'nombre_cmf': None, 
             'run': None,
             'rut_base': None,
-            'tipo_fondo': None,  # Changed from '' to None
-            'perfil_riesgo': None,  # Changed from '' to None
-            'descripcion_amigable': None,  # Changed from '' to None
-            'composicion_portafolio': [],  # Empty array is correct for lists
+            'tipo_fondo': None, 
+            'perfil_riesgo': None, 
+            'descripcion_amigable': None, 
+            'composicion_portafolio': [],  
             'rentabilidad_anual': None,
             'fuente_cmf': False,
             'scraping_success': False,
             'error': None,
-            'data_sources': {}  # Track where each field came from
+            'data_sources': {} 
         }
 
         try:
@@ -4294,7 +4629,6 @@ class FondosMutuosProcessor:
                 cmf_fund = self._search_fund_in_cmf(resultado['nombre'] or fondo_id)
 
             if cmf_fund:
-                # Determinar el nombre del fondo dependiendo de la fuente
                 nombre_cmf = cmf_fund.get('nombre') or cmf_fund.get('fund_name', '')
                 logger.info(f" Fondo encontrado en CMF: {nombre_cmf}")
                 logger.info(f" RUT CMF: {cmf_fund.get('rut')}, RUT completo: {cmf_fund.get('rut_completo')}")
@@ -4313,31 +4647,21 @@ class FondosMutuosProcessor:
                 resultado['data_sources']['nombre_cmf'] = 'CMF Scraping'
                 resultado['data_sources']['rut_cmf'] = 'CMF Scraping'
                 resultado['data_sources']['url_cmf'] = 'CMF Scraping'
-
-                # CRITICAL FIX: Extract RUN from CMF data with improved fallback chain
-                # Priority 1: rut_fondo (most common in cmf_fund_info)
-                # Priority 2: rut field (legacy)
-                # Priority 3: onclick attribute (fallback)
                 run_extracted = None
                 rut_base_extracted = None
 
-                # Priority 1: rut_fondo (most common in cmf_fund_info)
                 if cmf_fund.get('rut_fondo'):
                     run_extracted = cmf_fund['rut_fondo']
                     logger.info(f"[RUN CMF] Extraído de rut_fondo: {run_extracted}")
-                # Priority 2: rut field (legacy)
                 elif cmf_fund.get('rut'):
                     run_extracted = cmf_fund['rut']
                     logger.info(f"[RUN CMF] Extraído de rut: {run_extracted}")
-                # Priority 3: onclick attribute (fallback)
                 elif cmf_fund.get('onclick'):
                     onclick_str = cmf_fund['onclick']
                     run_match = re.search(r'\b(\d{4,6}-[\dkK])\b', onclick_str)
                     if run_match:
                         run_extracted = run_match.group(1)
                         logger.info(f"[RUN CMF] Extraído de onclick: {run_extracted}")
-
-                # If RUN was extracted, populate run and rut_base
                 if run_extracted:
                     resultado['run'] = run_extracted
                     # Extract RUT base (without verificator digit)
@@ -4387,7 +4711,7 @@ class FondosMutuosProcessor:
                     else:
                         logger.warning(f" ADVERTENCIA: RUT no coincide - Fintual: {resultado['rut_base']}, CMF: {cmf_fund['rut']}")
 
-                # Obtener datos financieros reales (si la estructura lo soporta)
+                # Obtener datos financieros reales 
                 if 'fund_code' in cmf_fund and 'administrator_id' in cmf_fund:
                     financial_data = self._get_fund_financial_data(cmf_fund)
                     if financial_data:
@@ -4403,23 +4727,22 @@ class FondosMutuosProcessor:
                     if portfolio_data:
                         resultado.update(portfolio_data)
 
-                # FIX: Skip PDF download if fund is closed (Liquidado/Fusionado)
-                # This saves time and resources for inactive funds
                 estado_fondo = resultado.get('estado_fondo', 'Desconocido')
                 skip_pdf = estado_fondo in ['Liquidado', 'Fusionado']
 
                 if skip_pdf:
-                    logger.info(f" ⏭️  SKIPPING PDF download - Fondo {estado_fondo} (inactivo)")
-                    pdf_path = None
+                    logger.info(f" ⏭️  SKIPPING fondo completo - Estado: {estado_fondo} (inactivo)")
+                    resultado['error'] = f'Fondo inactivo - Estado: {estado_fondo}'
+                    resultado['skipped_inactive'] = True
+                    # NO generar Excel ni JSON para fondos inactivos
+                    return resultado
                 else:
                     # SIEMPRE intentar descargar PDF (independiente de si tiene fund_code o no)
                     logger.info(" Intentando descargar PDF del folleto informativo...")
-                    # Extraer RUT base del campo que tenga (rut, rut_fondo, o rut_base)
-                    # FIX: Null-safe extraction of RUT for PDF download
+                
                     rut_fondo_split = cmf_fund.get('rut_fondo', '').split('-')[0] if cmf_fund.get('rut_fondo') else ''
                     rut_para_pdf = cmf_fund.get('rut') or rut_fondo_split or resultado.get('rut_base')
 
-                    # Only attempt PDF download if we have a valid RUT
                     pdf_path = None
                     if rut_para_pdf:
                         pdf_path = self._download_pdf_from_cmf_improved(rut_para_pdf, resultado.get('run'))
@@ -4442,7 +4765,7 @@ class FondosMutuosProcessor:
                         fields_to_transfer = [
                             # Required fields from extraction
                             'administradora', 'descripcion_fondo', 'tiempo_rescate', 'moneda',
-                            'patrimonio_fondo', 'patrimonio_sede', 'TAC', 'TAC_industria',
+                            'patrimonio_fondo', 'patrimonio_serie', 'TAC', 'TAC_industria',
                             'inversion_minima', 'rentabilidades_nominales', 'mejores_rentabilidades',
                             'peores_rentabilidades', 'rentabilidades_anualizadas',
                             # Standard fields
@@ -4494,16 +4817,18 @@ class FondosMutuosProcessor:
                         logger.info(f" Datos extraídos del PDF: Tipo={pdf_data.get('tipo_fondo')}, Riesgo={pdf_data.get('perfil_riesgo')}, Activos={len(pdf_data.get('composicion_portafolio', []))}")
                     else:
                         logger.warning(f" Error procesando PDF: {pdf_data.get('error')}")
+                        # PDF descargado pero falló el procesamiento
+                        logger.error(f" ⏭️  SKIPPING fondo completo - PDF descargado pero no procesable")
+                        resultado['error'] = f'PDF no procesable: {pdf_data.get("error")}'
+                        resultado['skipped_pdf_error'] = True
+                        return resultado
                 else:
-                    logger.warning(" No se pudo descargar el PDF del folleto informativo")
-
-                # ETL FIX: NO inferir tipo_fondo ni perfil_riesgo desde nombre
-                # Mantener valores extraídos o None si no se pudo extraer
-                # La inferencia desde nombre es una VIOLACIÓN ETL
-                logger.info(f"[ETL] PDF no disponible. tipo_fondo y perfil_riesgo quedan como extraídos: {resultado.get('tipo_fondo', None)}, {resultado.get('perfil_riesgo', None)}")
- # NO generar portafolio simulado
+                    logger.error(" ⏭  SKIPPING fondo completo - PDF no disponible (fondo vigente requiere PDF)")
+                    resultado['error'] = 'PDF no disponible para fondo vigente'
+                    resultado['skipped_no_pdf'] = True
+                    return resultado
             else:
-                logger.error(" Fondo no encontrado en CMF - No hay datos reales disponibles")
+                logger.error(" ⏭️  SKIPPING fondo completo - Fondo no encontrado en CMF")
                 # Safe error concatenation - handle None case
                 existing_error = resultado.get('error') or ''
                 new_error = 'Fondo no encontrado en CMF'
@@ -4513,24 +4838,15 @@ class FondosMutuosProcessor:
                     'tipo_fondo': None,
                     'perfil_riesgo': None,
                     'composicion_portafolio': [],
-                    'error': combined_error
+                    'error': combined_error,
+                    'skipped_not_found': True
                 })
-               
+                return resultado
 
-            # Fase 3: Generar descripción con IA
             logger.info(" Fase 3: Generando descripción con IA...")
             descripcion = self._generate_ai_description(resultado)
             resultado['descripcion_amigable'] = descripcion
 
-            # # Fase 4: Enriquecer con análisis adicional
-            # logger.info(" Fase 4: Generando análisis de inversión...")
-            # try:
-            #     additional_analysis = self._generate_fund_investment_analysis(resultado)
-            #     resultado.update(additional_analysis)
-            # except Exception as e:
-            #     logger.warning(f"Error en análisis adicional: {e}")
-
-            # Fase 5: Generar Excel avanzado
             logger.info(" Fase 5: Generando archivo Excel avanzado...")
             self._generate_excel(resultado)
 
@@ -4599,12 +4915,6 @@ Rentabilidad: No disponible."""
             if len(composicion) > 10:
                 analysis['oportunidades_fondo'].append('Portafolio bien diversificado')
 
-            # NO GENERAR recomendaciones con umbrales arbitrarios
-            # Las recomendaciones de inversión requieren análisis profesional personalizado
-            analysis['recomendacion_final'] = 'Recomendación requiere asesoría financiera profesional - Datos presentados solo con fines informativos'
-
-            # NO INCLUIR comparaciones con datos hardcodeados/inventados
-            # Las comparaciones requieren datos de mercado actualizados en tiempo real
             analysis['comparacion_alternativas'] = {
                 'nota': 'Comparaciones requieren datos de mercado en tiempo real - consultar fuentes oficiales'
             }
@@ -4615,57 +4925,6 @@ Rentabilidad: No disponible."""
 
         return analysis
 
-    # def _get_investment_horizon(self, fund_type: str) -> str:
-    #     """Obtener horizonte de inversión recomendado"""
-    #     if 'conservador' in fund_type.lower():
-    #         return '6 meses a 2 años'
-    #     elif 'agresivo' in fund_type.lower():
-    #         return '5 años o más'
-    #     else:
-    #         return '2 a 5 años'
-
-    # def _calculate_risk_score(self, data: Dict) -> int:
-    #     """Calcular puntaje de riesgo (1-5)"""
-    #     score = 3  # Base
-
-    #     fund_type = data.get('tipo_fondo', '').lower()
-    #     if 'conservador' in fund_type:
-    #         score = 2
-    #     elif 'agresivo' in fund_type:
-    #         score = 5
-
-    #     # Ajustar por concentración
-    #     composicion = data.get('composicion_portafolio', [])
-    #     if composicion:
-    #         max_concentration = max([item.get('porcentaje', 0) for item in composicion])
-    #         if max_concentration > 0.5:
-    #             score += 1
-
-    #     return min(score, 5)
-
-    # def _calculate_return_score(self, data: Dict) -> int:
-    #     """
-    #     ELIMINADO: Calcular puntaje de retorno esperado con umbrales hardcodeados
-    #     Los umbrales arbitrarios (12%, 8%, 5%, 3%) no son datos reales
-    #     """
-    #     rentabilidad = data.get('rentabilidad_anual', 0)
-    #
-    #     if rentabilidad > 0.12:
-    #         return 5
-    #     elif rentabilidad > 0.08:
-    #         return 4
-    #     elif rentabilidad > 0.05:
-    #         return 3
-    #     elif rentabilidad > 0.03:
-    #         return 2
-    #     else:
-    #         return 1
-
-            # # Agregar métricas finales de calidad
-            # resultado['calidad_datos'] = self._assess_data_quality(resultado)
-
-            # logger.info(f" PROCESAMIENTO COMPLETADO para: {resultado.get('nombre_cmf') or resultado.get('nombre')}")
-            # logger.info(f" Calidad de datos: {resultado['calidad_datos']['score']}/10 - {resultado['calidad_datos']['descripcion']}")
 
     def _assess_data_quality(self, data: Dict) -> Dict:
         """Evaluar la calidad y completitud de los datos obtenidos"""
@@ -4674,14 +4933,12 @@ Rentabilidad: No disponible."""
         issues = []
         strengths = []
 
-        # Evaluar nombre del fondo
         if data.get('nombre') and len(data.get('nombre', '')) > 5:
             quality_score += 1
             strengths.append('Nombre del fondo identificado')
         else:
             issues.append('Nombre del fondo incompleto')
 
-        # Evaluar fuente de datos
         if data.get('fuente_cmf'):
             quality_score += 2
             strengths.append('Datos verificados con CMF')
@@ -4689,7 +4946,6 @@ Rentabilidad: No disponible."""
             quality_score += 0.5
             issues.append('Datos basados en simulación')
 
-        # Evaluar composición del portafolio
         composicion = data.get('composicion_portafolio', [])
         if len(composicion) >= 5:
             quality_score += 2
@@ -4700,35 +4956,30 @@ Rentabilidad: No disponible."""
         else:
             issues.append('Sin datos de composición')
 
-        # Evaluar rentabilidad
         if data.get('rentabilidad_anual') and data.get('rentabilidad_anual') > 0:
             quality_score += 1.5
             strengths.append('Rentabilidad anual disponible')
         else:
             issues.append('Sin datos de rentabilidad')
 
-        # Evaluar descripción generada
         if data.get('descripcion_amigable') and len(data.get('descripcion_amigable', '')) > 200:
             quality_score += 1.5
             strengths.append('Descripción completa generada por IA')
         else:
             issues.append('Descripción incompleta o ausente')
 
-        # Evaluar clasificación
         if data.get('tipo_fondo') and data.get('perfil_riesgo'):
             quality_score += 1
             strengths.append('Clasificación de riesgo definida')
         else:
             issues.append('Clasificación incompleta')
 
-        # Evaluar scraping
         if data.get('scraping_success'):
             quality_score += 1
             strengths.append('Scraping web exitoso')
         else:
             issues.append('Scraping web fallido')
 
-        # Determinar descripción de calidad
         if quality_score >= 8:
             descripcion = 'Excelente - Datos completos y verificados'
         elif quality_score >= 6:
