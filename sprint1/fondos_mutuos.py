@@ -592,135 +592,6 @@ class FondosMutuosProcessor:
             logger.debug(traceback.format_exc())
             return None
 
-    def _extract_pdf_links_from_cmf_page(self, page_url: str) -> Tuple[List[Dict], Optional[str]]:
-        """
-        Extraer información de folletos y rutAdmin desde una página de entidad CMF.
-
-        Args:
-            page_url (str): URL completa de la página de entidad
-
-        Returns:
-            Tuple con:
-            - Lista de diccionarios con información de folletos
-            - rutAdmin (str): RUT de la administradora extraído de los onclick
-        """
-        try:
-            logger.info(f"[CMF] Extrayendo folletos desde: {page_url}")
-
-            # Agregar o reemplazar pestania=68 para ver folletos informativos
-            import re as regex_module
-            if 'pestania=' in page_url:
-                # Reemplazar la pestania existente con 68
-                page_url = regex_module.sub(r'pestania=\d+', 'pestania=68', page_url)
-            else:
-                # Agregar pestania=68
-                page_url = f"{page_url}&pestania=68" if '?' in page_url else f"{page_url}?pestania=68"
-
-            # Headers de navegador para evitar bloqueos
-            headers = {
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Accept-Language': 'es-CL,es;q=0.9',
-            }
-
-            # FIX 2.2: Usar request_with_retry para folletos
-            response = request_with_retry(self.session, page_url, headers=headers, timeout=30)
-            if not response or response.status_code != 200:
-                logger.warning(f"[CMF] Error accediendo a página: {response.status_code if response else 'None'}")
-                return [], None
-
-            soup = BeautifulSoup(response.content, 'html.parser')
-
-            folletos = []
-            rut_admin = None
-
-            # MÉTODO 1: Extraer de onclick="verFolleto(...)"
-            # Buscar todos los elementos con onclick que llaman a verFolleto
-            onclick_elements = soup.find_all(attrs={'onclick': re.compile(r'verFolleto')})
-
-            logger.info(f"[CMF] Encontrados {len(onclick_elements)} elementos con verFolleto")
-
-            for elem in onclick_elements:
-                onclick = elem.get('onclick', '')
-                # Extraer parámetros: verFolleto('runFondo','serie','rutAdmin')
-                match = re.search(r"verFolleto\('([^']*)',\s*'([^']*)',\s*'([^']*)'\)", onclick)
-                if match:
-                    run_fondo, serie, rut_admin_found = match.groups()
-
-                    # Guardar el primer rutAdmin encontrado
-                    if rut_admin_found and not rut_admin:
-                        rut_admin = rut_admin_found
-                        logger.info(f"[CMF] ✅ rutAdmin extraído: {rut_admin}")
-
-                    # Agregar serie única
-                    if serie and serie not in [f['serie'] for f in folletos]:
-                        folletos.append({
-                            'serie': serie,
-                            'runFondo': run_fondo,
-                            'rutAdmin': rut_admin_found,
-                            'encontrado': True
-                        })
-                        logger.debug(f"[CMF] Folleto encontrado: Serie={serie}, runFondo={run_fondo}, rutAdmin={rut_admin_found}")
-
-            # MÉTODO 2 (fallback): Buscar en tabla si no encontramos con onclick
-            if not folletos:
-                texto_folletos = soup.find(string=re.compile('Folletos Informativos.*VIGENTES', re.IGNORECASE))
-
-                if texto_folletos:
-                    tabla = texto_folletos.find_parent('table')
-                    if not tabla:
-                        elemento_actual = texto_folletos.parent
-                        for _ in range(10):
-                            if elemento_actual:
-                                tabla = elemento_actual.find_next('table')
-                                if tabla:
-                                    break
-                                elemento_actual = elemento_actual.parent
-
-                    if tabla:
-                        filas = tabla.find_all('tr')
-
-                        for fila in filas:
-                            celdas = fila.find_all('td')
-
-                            if len(celdas) >= 4:
-                                icono_doc = fila.find('img', src=re.compile('doc\\.gif', re.IGNORECASE))
-
-                                if icono_doc:
-                                    serie = None
-                                    fecha_envio = None
-
-                                    for i, celda in enumerate(celdas):
-                                        texto = celda.get_text().strip()
-
-                                        if re.match(r'\d{2}/\d{2}/\d{4}', texto):
-                                            if not fecha_envio:
-                                                fecha_envio = texto
-
-                                        if texto and len(texto) < 20 and texto.isupper():
-                                            serie = texto
-
-                                    if serie or fecha_envio:
-                                        folletos.append({
-                                            'serie': serie or 'UNICA',
-                                            'fecha_envio': fecha_envio,
-                                            'encontrado': True
-                                        })
-                                        logger.debug(f"[CMF] Folleto encontrado (método tabla): Serie={serie}, Fecha={fecha_envio}")
-###toda esta parte se puede optimizar mas no me gustan tantos ifs y demas
-            if not folletos:
-                logger.warning("[CMF] No se encontraron folletos, intentando serie UNICA")
-                folletos = [{'serie': 'UNICA', 'fecha_envio': None, 'encontrado': False}]
-
-            logger.info(f"[CMF] Total folletos encontrados: {len(folletos)}, rutAdmin: {rut_admin}")
-            return folletos, rut_admin
-
-        except Exception as e:
-            logger.error(f"[CMF] Error extrayendo folletos: {e}")
-            import traceback
-            logger.debug(traceback.format_exc())
-            return [], None
-
     def _extract_rut_base(self, run: str) -> str:
         """
         Extraer RUT base del RUN (sin guión ni dígito verificador)
@@ -1168,149 +1039,6 @@ class FondosMutuosProcessor:
             logger.debug(traceback.format_exc())
             return None
 
-    def _download_pdf_from_cmf(self, rut: str, run_completo: str = None, serie: str = "UNICA", rut_admin: str = None) -> Optional[str]:
-        """
-        Descargar PDF de Folleto Informativo desde CMF Chile
-
-        El proceso es en 2 pasos:
-        1. POST a ver_folleto_fm.php que retorna la URL del PDF viewer
-        2. GET a esa URL del PDF viewer para descargar el PDF real
-
-        Args:
-            rut (str): RUT del fondo sin guión (ej: "10441")
-            run_completo (str): RUN completo con guión si está disponible (ej: "10441-8")
-            serie (str): Serie del fondo (por defecto "UNICA")
-            rut_admin (str): RUT de la administradora (requerido para descarga exitosa)
-
-        Returns:
-            str: Path al archivo PDF descargado, o None si falla
-        """
-        try:
-            logger.info(f"[CMF PDF] Descargando folleto informativo para RUT: {rut}, Serie: {serie}, RutAdmin: {rut_admin}")
-
-            # VERIFICAR CACHÉ PRIMERO
-            cached_pdf = self._get_cached_pdf(rut, serie)
-            if cached_pdf:
-                logger.info(f"[CACHE] PDF encontrado en caché, evitando descarga")
-                return cached_pdf
-
-            # Si no está en caché, proceder con descarga
-            logger.info(f"[CACHE] PDF no encontrado en caché, descargando desde CMF...")
-            self.cache_stats['downloads'] += 1
-
-            # Crear carpeta temp si no existe
-            temp_dir = os.path.join(self.base_dir, 'temp')
-            os.makedirs(temp_dir, exist_ok=True)
-
-            # PASO 1: POST request para obtener la URL del PDF viewer
-            # CORRECCION: URL correcta del endpoint (antes: /institucional/inc/)
-            # Probando SIN /pages/ (cmf_monitor.py línea 308 usa sin /pages/)
-            pdf_request_url = "https://www.cmfchile.cl/603/ver_folleto_fm.php"
-
-            # Headers críticos para que funcione la descarga
-            # CORRECCION: Simplificados, removiendo Content-Type y X-Requested-With que pueden causar rechazo
-            # FIX 1.1: Proteger concatenation RUT en Referer header (evitar NoneType crash)
-            headers = {
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Accept-Language': 'es-CL,es;q=0.9',
-                'Origin': 'https://www.cmfchile.cl',
-                'Referer': f'https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut={rut or ""}'
-            }
-
-            # CORRECCION: Usar run_completo si está disponible, sino usar rut
-            # CMF necesita el RUN con guión (ej: "10446-9" o "76.113.534-5")
-            run_fondo_value = run_completo if run_completo else rut
-
-            # Parámetros según el código JavaScript de CMF
-            # CORRECCION: Cambiar a snake_case y agregar pestania=68
-            payload = {
-                'pestania': '68',  # Indica sección de folletos informativos (CRÍTICO)
-                'run_fondo': run_fondo_value,  # Usar RUN completo con guión
-                'serie': serie,
-                'rut_admin': rut_admin or ''  # RUT de la administradora (CRÍTICO)
-            }
-
-            logger.info(f"[CMF PDF] PASO 1 - POST a {pdf_request_url}")
-            logger.info(f"[CMF PDF] Payload: {payload}")
-
-            response = self.session.post(pdf_request_url, data=payload, headers=headers, timeout=60)
-
-            logger.info(f"[CMF PDF] Response status: {response.status_code}")
-            logger.info(f"[CMF PDF] Response URL: {response.url}")
-
-            if response.status_code != 200:
-                logger.warning(f"[CMF PDF] Error HTTP {response.status_code} en PASO 1")
-                logger.warning(f"[CMF PDF] Response text (primeros 500 chars): {response.text[:500]}")
-                return None
-
-            # La respuesta debe ser un path relativo al PDF viewer o "ERROR"
-            pdf_viewer_path = response.text.strip()
-
-            logger.debug(f"[CMF PDF] Respuesta PASO 1: {pdf_viewer_path[:200]}")
-
-            # CORRECCION: Validar que no sea HTML de error antes de intentar usarla como path
-            if pdf_viewer_path.startswith('<!DOCTYPE') or pdf_viewer_path.startswith('<html'):
-                logger.error(f"[CMF PDF] Respuesta HTML recibida en lugar de path. Primeros 500 chars: {pdf_viewer_path[:500]}")
-                return None
-
-            if pdf_viewer_path == 'ERROR' or not pdf_viewer_path:
-                logger.warning(f"[CMF PDF] No se encontró folleto para RUT {rut}, Serie {serie}")
-                return None
-
-            # PASO 2: Descargar el PDF desde la URL del viewer
-            logger.debug(f"[CMF PDF] PASO 2 - Descargando PDF desde viewer: {pdf_viewer_path}")
-
-            # FIX 1.2: Validar pdf_viewer_path antes de construir URL (evitar NoneType crash)
-            if not pdf_viewer_path or pdf_viewer_path == 'ERROR':
-                logger.warning(f"[CMF PDF] Path de viewer inválido: {pdf_viewer_path}")
-                return None
-
-            # Construir URL completa (siempre es un path relativo que comienza con /)
-            if pdf_viewer_path.startswith('/'):
-                pdf_url = f"https://www.cmfchile.cl{pdf_viewer_path}"
-            else:
-                pdf_url = f"https://www.cmfchile.cl/{pdf_viewer_path}"
-
-            logger.info(f"[CMF PDF] URL completa del PDF viewer: {pdf_url}")
-
-            # Descargar el PDF con headers de navegador
-            pdf_response = self.session.get(pdf_url, headers=headers, timeout=60, allow_redirects=True)
-
-            if pdf_response.status_code == 200:
-                # Verificar que es un PDF
-                content_type = pdf_response.headers.get('Content-Type', '')
-
-                if 'pdf' in content_type.lower() or pdf_response.content[:4] == b'%PDF':
-                    # Guardar PDF directamente en caché (no en temp)
-                    cache_key = f"{rut}_{serie}"
-                    pdf_path = os.path.join(self.cache_dir, f"{cache_key}.pdf")
-
-                    with open(pdf_path, 'wb') as f:
-                        f.write(pdf_response.content)
-
-                    file_size = len(pdf_response.content)
-                    logger.info(f"[CMF PDF] ✅ PDF descargado exitosamente: {pdf_path} ({file_size} bytes)")
-
-                    # ACTUALIZAR ÍNDICE DE CACHÉ
-                    if self._save_to_cache(rut, serie, pdf_path):
-                        logger.info(f"[CACHE] PDF guardado en caché para futuras consultas")
-
-                    return pdf_path
-                else:
-                    logger.warning(f"[CMF PDF] La respuesta no es un PDF válido. Content-Type: {content_type}")
-                    logger.debug(f"[CMF PDF] Primeros 500 bytes: {pdf_response.content[:500]}")
-                    return None
-            else:
-                logger.warning(f"[CMF PDF] Error HTTP {pdf_response.status_code} al descargar PDF")
-                return None
-
-        except Exception as e:
-            logger.error(f"[CMF PDF] Error descargando PDF: {e}")
-            import traceback
-            logger.debug(traceback.format_exc())
-            return None
-
     # =========================================================================
     # 🧱 CAPA 0 — NORMALIZACIÓN DE TEXTO OCR CORRUPTO (PRE-PROCESAMIENTO)
     # =========================================================================
@@ -1342,12 +1070,6 @@ class FondosMutuosProcessor:
         """
         if not text:
             return text
-
-        # REGEX: Captura letra + 3 o más repeticiones de la misma letra
-        # {3,} significa: mínimo 3 repeticiones ADICIONALES (total 4+ letras)
-        # Ejemplo: "MMMM" → matchea y reemplaza por "M"
-        # Ejemplo: "cc" → NO matchea (solo 2 letras)
-
         # Mayúsculas
         normalized = re.sub(r'([A-Z])\1{3,}', r'\1', text)
 
@@ -1744,53 +1466,176 @@ class FondosMutuosProcessor:
 
     def _validate_cross_field_consistency(self, resultado: Dict) -> List[str]:
         """
-        Valida consistencia entre campos extraídos.
+        Valida consistencia entre campos extraídos basándose en errores REALES encontrados en auditoría.
+
+        Basado en auditoría de 13 fondos que encontró 48 errores:
+        - 92% fondos con administradora incorrecta/faltante
+        - 92% fondos sin patrimonio_fondo
+        - 77% fondos con inversión mínima incorrecta
+        - 38% fondos con tolerancia_riesgo faltante
 
         Args:
             resultado: Dict con campos extraídos
 
         Returns:
             List de warnings (vacío si todo OK)
-
-        Validaciones:
-        1. Inversión Mínima << Patrimonio Serie
-        2. Patrimonio Serie ≤ Patrimonio Fondo
-        3. TAC Serie < TAC Industria (generalmente)
         """
         warnings = []
+        errores_criticos = []  # Errores que invalidan el dato
 
-        # Validación 1: Inversión mínima < Patrimonio Serie
+        # ========================================================================
+        # VALIDACIÓN 1: INVERSIÓN MÍNIMA vs PATRIMONIO SERIE
+        # Problema real: Fondos 8088 y 9609 tienen valores IDÉNTICOS (imposible)
+        # ========================================================================
         inv_min = resultado.get('monto_minimo_valor')
         pat_serie = resultado.get('patrimonio_serie')
 
         if inv_min and pat_serie:
-            if inv_min >= pat_serie:
-                warnings.append(f"⚠️ INCONSISTENCIA: Inversión mínima ({inv_min:,.0f}) >= Patrimonio Serie ({pat_serie:,.0f})")
-                logger.error(f"[VALIDACIÓN] Inversión mínima >= Patrimonio Serie - Probable confusión de campos")
+            # Error crítico: valores idénticos (confusión de campos)
+            if inv_min == pat_serie:
+                errores_criticos.append(
+                    f"❌ ERROR CRÍTICO: Inversión mínima == Patrimonio Serie ({inv_min:,.0f}) - "
+                    f"CAMPOS CONFUNDIDOS - Dato inválido"
+                )
+                logger.error(f"[VALIDACIÓN] Inversión mínima idéntica a Patrimonio Serie - REGEX CAPTURÓ CAMPO EQUIVOCADO")
+                resultado['data_quality_flags'] = resultado.get('data_quality_flags', [])
+                resultado['data_quality_flags'].append('INVERSION_MINIMA_CORRUPTA')
 
-        # Validación 2: Patrimonio Serie ≤ Patrimonio Fondo
+            # Error severo: inversión > 50% patrimonio (imposible en práctica)
+            elif inv_min > pat_serie * 0.5:
+                errores_criticos.append(
+                    f"❌ ERROR SEVERO: Inversión mínima ({inv_min:,.0f}) > 50% Patrimonio Serie ({pat_serie:,.0f}) - "
+                    f"Lógicamente imposible"
+                )
+                logger.error(f"[VALIDACIÓN] Inversión mínima > 50% patrimonio - Probable extracción incorrecta")
+                resultado['data_quality_flags'] = resultado.get('data_quality_flags', [])
+                resultado['data_quality_flags'].append('INVERSION_MINIMA_SOSPECHOSA')
+
+            # Warning: inversión > 10% patrimonio (inusual pero posible)
+            elif inv_min > pat_serie * 0.1:
+                warnings.append(
+                    f"⚠️  INUSUAL: Inversión mínima ({inv_min:,.0f}) > 10% Patrimonio Serie ({pat_serie:,.0f}) - Verificar PDF"
+                )
+                logger.warning(f"[VALIDACIÓN] Inversión mínima alta relativa a patrimonio - Validar manualmente")
+
+        # ========================================================================
+        # VALIDACIÓN 2: ADMINISTRADORA - TEXTO CORRUPTO
+        # Problema real: 12/13 fondos con texto incorrecto
+        # ========================================================================
+        administradora = resultado.get('administradora', '')
+
+        if administradora and isinstance(administradora, str):
+            # Error: texto corrupto detectado (frases prohibidas)
+            frases_prohibidas = [
+                'por cualquier',  # "por cualquier entidad bancaria..."
+                'comentario manager',  # "Comentario Manager ITAU..."
+                'administrador:',  # Etiqueta en lugar del nombre
+                'para más información'
+            ]
+
+            texto_lower = administradora.lower()
+            for frase in frases_prohibidas:
+                if frase in texto_lower:
+                    errores_criticos.append(
+                        f"❌ ERROR: Administradora contiene texto corrupto: '{administradora[:80]}...' - "
+                        f"Regex capturó contexto incorrecto"
+                    )
+                    logger.error(f"[VALIDACIÓN] Administradora con texto prohibido '{frase}' - Extracción fallida")
+                    resultado['data_quality_flags'] = resultado.get('data_quality_flags', [])
+                    resultado['data_quality_flags'].append('ADMINISTRADORA_CORRUPTA')
+                    break
+
+            # Warning: nombre muy corto o muy largo
+            if len(administradora) < 10:
+                warnings.append(f"⚠️  SOSPECHOSO: Administradora muy corta: '{administradora}' - Verificar extracción")
+            elif len(administradora) > 150:
+                warnings.append(f"⚠️  SOSPECHOSO: Administradora muy larga ({len(administradora)} chars) - Posible texto extra")
+
+        # ========================================================================
+        # VALIDACIÓN 3: CAMPOS CRÍTICOS FALTANTES
+        # Problema real: 92% fondos sin patrimonio_fondo, 38% sin tolerancia_riesgo
+        # ========================================================================
+        campos_criticos = {
+            'administradora': 'Administradora',
+            'tolerancia_riesgo': 'Tolerancia al Riesgo',
+            'patrimonio_serie': 'Patrimonio Serie',
+            'TAC': 'TAC Serie',
+            'horizonte_inversion': 'Horizonte de Inversión'
+        }
+
+        for campo_key, campo_nombre in campos_criticos.items():
+            valor = resultado.get(campo_key)
+            # Detectar NaN, None, string vacío
+            if valor is None or (isinstance(valor, str) and valor.strip() == '') or \
+               (isinstance(valor, float) and valor != valor):  # NaN check
+                warnings.append(f"⚠️  CAMPO CRÍTICO FALTANTE: {campo_nombre} = NaN - Extracción fallida en PDF")
+                logger.warning(f"[VALIDACIÓN] Campo crítico '{campo_nombre}' no extraído - Regex no encontró match")
+
+        # ========================================================================
+        # VALIDACIÓN 4: PATRIMONIO SERIE vs PATRIMONIO FONDO
+        # Problema real: 92% fondos sin patrimonio_fondo (campo no existe en PDFs)
+        # ========================================================================
         pat_fondo = resultado.get('patrimonio_fondo')
 
         if pat_serie and pat_fondo:
             if pat_serie > pat_fondo:
-                warnings.append(f"⚠️ INCONSISTENCIA: Patrimonio Serie ({pat_serie:,.0f}) > Patrimonio Fondo ({pat_fondo:,.0f})")
+                errores_criticos.append(
+                    f"❌ ERROR: Patrimonio Serie ({pat_serie:,.0f}) > Patrimonio Fondo ({pat_fondo:,.0f}) - IMPOSIBLE"
+                )
                 logger.error(f"[VALIDACIÓN] Patrimonio Serie > Patrimonio Fondo - Datos inconsistentes")
+                resultado['data_quality_flags'] = resultado.get('data_quality_flags', [])
+                resultado['data_quality_flags'].append('PATRIMONIO_INCONSISTENTE')
+        elif not pat_fondo:
+            # Nota: No es error crítico - muchos PDFs NO tienen este campo
+            logger.debug(f"[VALIDACIÓN] Patrimonio Fondo faltante - Común en PDFs, no es error crítico")
 
-        # Validación 3: TAC Serie < TAC Industria (generalmente, pero no siempre)
+        # ========================================================================
+        # VALIDACIÓN 5: TAC SERIE vs TAC INDUSTRIA
+        # ========================================================================
         tac_serie = resultado.get('TAC')
         tac_industria = resultado.get('TAC_industria')
 
         if tac_serie and tac_industria:
-            if tac_serie > tac_industria * 1.5:  # Tolerancia: 50% más que industria
-                warnings.append(f"⚠️ INUSUAL: TAC Serie ({tac_serie:.4f}) >> TAC Industria ({tac_industria:.4f}) - Verificar")
-                logger.warning(f"[VALIDACIÓN] TAC Serie significativamente mayor que TAC Industria - Verificar extracción")
+            if tac_serie > tac_industria * 1.5:
+                warnings.append(
+                    f"⚠️  INUSUAL: TAC Serie ({tac_serie:.4f}) >> TAC Industria ({tac_industria:.4f}) - Verificar"
+                )
+                logger.warning(f"[VALIDACIÓN] TAC Serie significativamente mayor que TAC Industria")
+
+        # ========================================================================
+        # VALIDACIÓN 6: COMPOSICIÓN PORTAFOLIO SUMA 100%
+        # ========================================================================
+        composicion = resultado.get('composicion_portafolio', [])
+        if composicion and len(composicion) > 0:
+            suma_porcentajes = sum([item.get('porcentaje', 0) for item in composicion])
+            # Tolerancia: ±5%
+            if abs(suma_porcentajes - 1.0) > 0.05:
+                warnings.append(
+                    f"⚠️  ADVERTENCIA: Composición portafolio suma {suma_porcentajes:.2%} (esperado: 100%) - "
+                    f"Desviación: {abs(suma_porcentajes - 1.0):.2%}"
+                )
+                logger.warning(f"[VALIDACIÓN] Composición portafolio no suma 100% - Datos incompletos")
+
+        # ========================================================================
+        # RESUMEN Y LOGGING
+        # ========================================================================
+        total_issues = len(errores_criticos) + len(warnings)
+
+        if errores_criticos:
+            logger.error(f"[VALIDACIÓN] ❌ {len(errores_criticos)} ERRORES CRÍTICOS detectados")
+            for error in errores_criticos:
+                logger.error(f"[VALIDACIÓN] {error}")
 
         if warnings:
-            logger.warning(f"[VALIDACIÓN] {len(warnings)} inconsistencias detectadas")
-        else:
-            logger.info("[VALIDACIÓN] ✅ Todos los campos son consistentes")
+            logger.warning(f"[VALIDACIÓN] ⚠️  {len(warnings)} warnings detectados")
 
-        return warnings
+        if not total_issues:
+            logger.info("[VALIDACIÓN] ✅ Todos los campos son consistentes")
+        else:
+            logger.warning(f"[VALIDACIÓN] Total issues: {total_issues} ({len(errores_criticos)} críticos, {len(warnings)} warnings)")
+
+        # Retornar errores críticos + warnings combinados
+        return errores_criticos + warnings
 
     def _log_extraction_failures(self, resultado: Dict, warnings: List[str]) -> None:
         """
@@ -4001,45 +3846,6 @@ class FondosMutuosProcessor:
         else:
             return 'Otros Instrumentos'
 
-    def _process_portfolio_data(self, raw_portfolio: List[Dict]) -> Dict:
-        """Procesar datos crudos de cartera para generar composición normalizada"""
-        try:
-            # Agrupar por tipo de instrumento
-            grouped = {}
-            total_amount = 0
-
-            for item in raw_portfolio:
-                instrument_type = self._classify_instrument(item['instrumento'])
-                amount = item['monto'] or 0
-
-                if instrument_type not in grouped:
-                    grouped[instrument_type] = 0
-                grouped[instrument_type] += amount
-                total_amount += amount
-
-            # Convertir a porcentajes
-            composition = []
-            if total_amount > 0:
-                for instrument, amount in grouped.items():
-                    percentage = amount / total_amount
-                    composition.append({
-                        'activo': instrument,
-                        'porcentaje': percentage
-                    })
-
-            # Ordenar por porcentaje descendente
-            composition.sort(key=lambda x: x['porcentaje'], reverse=True)
-
-            return {
-                'composicion_portafolio': composition[:10],  # Top 10
-                'total_instruments': len(raw_portfolio),
-                'portfolio_date': (datetime.now() - timedelta(days=30)).strftime('%Y-%m')
-            }
-
-        except Exception as e:
-            logger.error(f"Error procesando cartera: {e}")
-            return {'composicion_portafolio': []}
-
     def _classify_instrument(self, instrument_name: str) -> str:
         """Clasificar un instrumento financiero en categorías generales"""
         name_lower = instrument_name.lower()
@@ -4145,171 +3951,6 @@ class FondosMutuosProcessor:
         Explica en máximo 400 palabras qué es este fondo, para quién es adecuado,
         y cuál es su estrategia de inversión. Usa un tono profesional pero accesible.
         """
-
-    def _calculate_fund_metrics(self, data: Dict) -> Dict:
-        """Calcular métricas avanzadas del fondo mutuo"""
-        metrics = {
-            'clasificacion_riesgo_detallada': '', 
-            'perfil_inversionista_ideal': '',
-            'horizonte_inversion_recomendado': '',
-            'ventajas_principales': [],
-            'desventajas_principales': [],
-            'comparacion_benchmarks': {},
-            'analisis_diversificacion': {},
-            'proyeccion_rentabilidad': {},
-            'costos_estimados': {}
-        }
-
-        try:
-            tipo_fondo = data.get('tipo_fondo', '').lower()
-            composicion = data.get('composicion_portafolio', [])
-
-            # Clasificación de riesgo detallada - SOLO basada en datos reales
-            perfil_riesgo = data.get('perfil_riesgo', None)
-
-            if perfil_riesgo and perfil_riesgo != 'N/A':
-                metrics['clasificacion_riesgo_detallada'] = perfil_riesgo
-            else:
-                metrics['clasificacion_riesgo_detallada'] = None
-
-       
-            metrics['perfil_inversionista_ideal'] = data.get('perfil_inversionista_ideal', None)
-            metrics['horizonte_inversion_recomendado'] = data.get('horizonte_inversion', None)
-            metrics['horizonte_inversion_meses'] = data.get('horizonte_inversion_meses', None)
-            metrics['ventajas_principales'] = []
-            metrics['desventajas_principales'] = []
-
-            # Análisis de diversificación
-            if composicion:
-                total_activos = len(composicion)
-                concentracion_max = max([item.get('porcentaje', 0) for item in composicion]) if composicion else 0
-
-                metrics['analisis_diversificacion'] = {
-                    'total_activos': total_activos,
-                    'concentracion_maxima': concentracion_max,
-                    'nivel_diversificacion': 'Alta' if total_activos > 15 and concentracion_max < 0.2 else
-                                           'Media' if total_activos > 8 and concentracion_max < 0.3 else 'Baja',
-                    'distribucion_por_tipo': self._analyze_asset_distribution(composicion)
-                }
-
-            rentabilidad_real = data.get('rentabilidad_anual')
-
-            if rentabilidad_real is not None:
-                metrics['proyeccion_rentabilidad'] = {
-                    'rentabilidad_real_anual': rentabilidad_real,
-                    'nota': 'Rentabilidad histórica real - No es garantía de rendimiento futuro'
-                }
-            else:
-                metrics['proyeccion_rentabilidad'] = {
-                    'error': 'No hay datos de rentabilidad disponibles'
-                }
-
-            comisiones = {}
-            if data.get('comision_administracion') is not None:
-                comisiones['comision_administracion'] = data['comision_administracion']
-            if data.get('comision_rescate') is not None:
-                comisiones['comision_rescate'] = data['comision_rescate']
-
-            if not comisiones:
-                metrics['costos_estimados'] = {'error': 'Costos no disponibles'}
-            else:
-                metrics['costos_estimados'] = comisiones
-            metrics['comparacion_benchmarks'] = {
-                'nota': 'Comparación con benchmarks requiere datos de mercado actualizados'
-            }
-
-        except Exception as e:
-            logger.warning(f"Error calculando métricas del fondo: {e}")
-
-        return metrics
-
-    def _analyze_asset_distribution(self, composicion: List[Dict]) -> Dict:
-        """Analizar distribución de activos por tipo"""
-        distribution = {'renta_fija': 0, 'renta_variable': 0, 'otros': 0}
-
-        for item in composicion:
-            activo = item.get('activo', '').lower()
-            porcentaje = item.get('porcentaje', 0)
-
-            if any(word in activo for word in ['bono', 'depósito', 'plazo', 'treasury']):
-                distribution['renta_fija'] += porcentaje
-            elif any(word in activo for word in ['accion', 'equity', 'stock']):
-                distribution['renta_variable'] += porcentaje
-            else:
-                distribution['otros'] += porcentaje
-
-        return distribution
-
-    def _calculate_data_quality_score(self, data: Dict) -> Dict:
-        """
-        Calculate a data quality score (0-100) based on field completeness.
-        Returns dict with score, level, and breakdown by category.
-        """
-        critical_fields = ['nombre', 'run', 'rut_base', 'tipo_fondo', 'perfil_riesgo']
-        important_fields = ['horizonte_inversion', 'tolerancia_riesgo', 'composicion_portafolio',
-                            'rentabilidad_12m', 'comision_administracion']
-        optional_fields = ['patrimonio', 'fondo_rescatable', 'plazos_rescates',
-                           'duracion', 'monto_minimo']
-
-        # Calculate scores
-        critical_score = sum([1 for f in critical_fields if data.get(f)]) / len(critical_fields) * 60
-        important_score = sum([1 for f in important_fields if data.get(f)]) / len(important_fields) * 30
-        optional_score = sum([1 for f in optional_fields if data.get(f)]) / len(optional_fields) * 10
-
-        total_score = critical_score + important_score + optional_score
-
-        # Determine quality level
-        if total_score >= 80:
-            quality_level = 'Excelente'
-        elif total_score >= 60:
-            quality_level = 'Buena'
-        elif total_score >= 40:
-            quality_level = 'Regular'
-        else:
-            quality_level = 'Baja'
-
-        return {
-            'score': round(total_score, 1),
-            'level': quality_level,
-            'critical_pct': round(critical_score / 60 * 100, 1),
-            'important_pct': round(important_score / 30 * 100, 1),
-            'optional_pct': round(optional_score / 10 * 100, 1)
-        }
-
-    def _generate_confidence_warnings(self, data: Dict) -> str:
-        """
-        Generate comprehensive confidence warnings based on data quality.
-        Returns a string with warnings separated by ' | '
-        """
-        confidence_warnings = []
-
-        # Calculate confidence score
-        confidence = data.get('extraction_confidence', 'unknown')
-
-        if confidence == 'low' or confidence == 'unknown':
-            confidence_warnings.append('⚠ Baja confianza en extracción de datos')
-
-        # Check specific critical fields
-        critical_fields = ['run', 'tipo_fondo', 'perfil_riesgo', 'composicion_portafolio']
-        missing_critical = [f for f in critical_fields if not data.get(f)]
-
-        if missing_critical:
-            confidence_warnings.append(f'⚠ Campos críticos faltantes: {", ".join(missing_critical)}')
-
-        # Check if composicion is empty
-        if not data.get('composicion_portafolio') or len(data.get('composicion_portafolio', [])) == 0:
-            confidence_warnings.append('⚠ Composición de portafolio no extraída')
-
-        # Check if RUN is missing
-        if not data.get('run'):
-            confidence_warnings.append('⚠ RUN no disponible - Verificar en CMF manualmente')
-
-        # Check if error exists
-        if data.get('error'):
-            confidence_warnings.append(f'⚠ Error durante extracción: {data["error"]}')
-
-        # Return combined warnings or "Ninguna"
-        return ' | '.join(confidence_warnings) if confidence_warnings else 'Ninguna'
 
     def _generate_excel(self, data: Dict) -> None:
         """
@@ -4515,26 +4156,6 @@ class FondosMutuosProcessor:
             return 'Fondo de Inversión'
         else:
             return 'Otros Instrumentos'
-
-    def _generate_simple_excel(self, data: Dict) -> None:
-        """Método de respaldo para generar Excel simple"""
-        try:
-            simple_data = {
-                'Nombre': [data.get('nombre', '')],
-                'Tipo': [data.get('tipo_fondo', '')],
-                'Riesgo': [data.get('perfil_riesgo', '')],
-                'Rentabilidad': [data.get('rentabilidad_anual', 'N/A')]
-            }
-
-            fondo_nombre = data.get('nombre', 'fondo_desconocido').replace(' ', '_')
-            excel_dir = os.path.join(self.base_dir, 'outputs', 'excel')
-            os.makedirs(excel_dir, exist_ok=True)
-            output_path = os.path.join(excel_dir, f'fondo_simple_{fondo_nombre}.xlsx')
-            pd.DataFrame(simple_data).to_excel(output_path, index=False)
-            logger.info(f"Archivo Excel simple generado: {output_path}")
-
-        except Exception as e:
-            logger.error(f"Error generando Excel simple: {e}")
 
     def procesar_fondos_mutuos(self, fondo_id: str) -> Dict:
         """
@@ -4815,6 +4436,24 @@ class FondosMutuosProcessor:
                                 logger.info(" Error de Fintual eliminado - Datos PDF válidos obtenidos")
 
                         logger.info(f" Datos extraídos del PDF: Tipo={pdf_data.get('tipo_fondo')}, Riesgo={pdf_data.get('perfil_riesgo')}, Activos={len(pdf_data.get('composicion_portafolio', []))}")
+
+                        # ========================================================================
+                        # 🔍 VALIDACIÓN CRUZADA DE CAMPOS (basada en 48 errores reales encontrados)
+                        # ========================================================================
+                        logger.info("═" * 60)
+                        logger.info(" Fase 2.6: Validando consistencia de datos extraídos...")
+                        logger.info("═" * 60)
+
+                        validation_warnings = self._validate_cross_field_consistency(resultado)
+                        if validation_warnings:
+                            # Guardar warnings en resultado para mostrar en Excel
+                            resultado['validation_warnings'] = validation_warnings
+                            resultado['validation_status'] = 'WARNINGS'
+                            logger.warning(f" {len(validation_warnings)} validaciones fallidas - Revisar datos")
+                        else:
+                            resultado['validation_status'] = 'OK'
+                            logger.info(" ✅ Validación exitosa - Todos los campos consistentes")
+
                     else:
                         logger.warning(f" Error procesando PDF: {pdf_data.get('error')}")
                         # PDF descargado pero falló el procesamiento
@@ -4858,145 +4497,6 @@ class FondosMutuosProcessor:
         self._log_cache_statistics()
 
         return resultado
-
-    def _generate_fund_investment_analysis(self, data: Dict) -> Dict:
-        """Generar análisis de inversión completo para el fondo"""
-        analysis = {
-            'fecha_analisis': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'resumen_ejecutivo_fondo': '',
-            'puntos_clave_fondo': [],
-            'riesgos_identificados_fondo': [],
-            'oportunidades_fondo': [],
-            'recomendacion_final': '',
-            'comparacion_alternativas': {}
-        }
-
-        try:
-            fund_name = data.get('nombre', 'El fondo')
-            fund_type = data.get('tipo_fondo', 'mixto')
-            rentabilidad = data.get('rentabilidad_anual', 0)
-
-            # Resumen ejecutivo - SOLO datos reales
-            perfil_riesgo = data.get('perfil_riesgo', 'No especificado')
-            if rentabilidad and rentabilidad > 0:
-                analysis['resumen_ejecutivo_fondo'] = f"""{fund_name} es un fondo mutuo de tipo {fund_type.lower()}
-con una rentabilidad anual real del {rentabilidad:.2%}.
-Perfil de riesgo: {perfil_riesgo.lower()}."""
-            else:
-                analysis['resumen_ejecutivo_fondo'] = f"""{fund_name} es un fondo mutuo de tipo {fund_type.lower()}.
-Perfil de riesgo: {perfil_riesgo.lower()}.
-Rentabilidad: No disponible."""
-
-            # Puntos clave - SOLO basados en datos REALES (sin umbrales arbitrarios)
-            if rentabilidad and rentabilidad > 0:
-                analysis['puntos_clave_fondo'].append(f'Rentabilidad anual real: {rentabilidad:.2%}')
-            if fund_type.lower() == 'conservador':
-                analysis['puntos_clave_fondo'].append('Fondo clasificado como conservador')
-            if data.get('fuente_cmf'):
-                analysis['puntos_clave_fondo'].append('Datos verificados con CMF Chile')
-
-            # Identificar riesgos específicos del fondo - CALCULADOS de datos reales
-            composicion = data.get('composicion_portafolio', [])
-            if composicion:
-                max_concentration = max([item.get('porcentaje', 0) for item in composicion])
-                # Solo reportar concentración alta si > 40% (estándar de diversificación)
-                if max_concentration > 0.4:
-                    analysis['riesgos_identificados_fondo'].append(f'Alta concentración en un activo ({max_concentration:.1%})')
-
-            if fund_type.lower() == 'agresivo':
-                analysis['riesgos_identificados_fondo'].append('Fondo clasificado como agresivo - mayor volatilidad esperada')
-            elif fund_type.lower() == 'conservador':
-                analysis['riesgos_identificados_fondo'].append('Fondo conservador - menor volatilidad pero potencial de retorno limitado')
-
-            # Oportunidades - basadas en DATOS REALES sin comparaciones arbitrarias
-            if fund_type.lower() in ['balanceado', 'mixto']:
-                analysis['oportunidades_fondo'].append('Fondo balanceado - diversificación entre renta fija y variable')
-
-            if len(composicion) > 10:
-                analysis['oportunidades_fondo'].append('Portafolio bien diversificado')
-
-            analysis['comparacion_alternativas'] = {
-                'nota': 'Comparaciones requieren datos de mercado en tiempo real - consultar fuentes oficiales'
-            }
-
-        except Exception as e:
-            logger.warning(f"Error generando análisis de inversión del fondo: {e}")
-            analysis['resumen_ejecutivo_fondo'] = 'Análisis no disponible debido a datos insuficientes'
-
-        return analysis
-
-
-    def _assess_data_quality(self, data: Dict) -> Dict:
-        """Evaluar la calidad y completitud de los datos obtenidos"""
-        quality_score = 0
-        max_score = 10
-        issues = []
-        strengths = []
-
-        if data.get('nombre') and len(data.get('nombre', '')) > 5:
-            quality_score += 1
-            strengths.append('Nombre del fondo identificado')
-        else:
-            issues.append('Nombre del fondo incompleto')
-
-        if data.get('fuente_cmf'):
-            quality_score += 2
-            strengths.append('Datos verificados con CMF')
-        else:
-            quality_score += 0.5
-            issues.append('Datos basados en simulación')
-
-        composicion = data.get('composicion_portafolio', [])
-        if len(composicion) >= 5:
-            quality_score += 2
-            strengths.append('Composición detallada del portafolio')
-        elif len(composicion) > 0:
-            quality_score += 1
-            issues.append('Composición limitada del portafolio')
-        else:
-            issues.append('Sin datos de composición')
-
-        if data.get('rentabilidad_anual') and data.get('rentabilidad_anual') > 0:
-            quality_score += 1.5
-            strengths.append('Rentabilidad anual disponible')
-        else:
-            issues.append('Sin datos de rentabilidad')
-
-        if data.get('descripcion_amigable') and len(data.get('descripcion_amigable', '')) > 200:
-            quality_score += 1.5
-            strengths.append('Descripción completa generada por IA')
-        else:
-            issues.append('Descripción incompleta o ausente')
-
-        if data.get('tipo_fondo') and data.get('perfil_riesgo'):
-            quality_score += 1
-            strengths.append('Clasificación de riesgo definida')
-        else:
-            issues.append('Clasificación incompleta')
-
-        if data.get('scraping_success'):
-            quality_score += 1
-            strengths.append('Scraping web exitoso')
-        else:
-            issues.append('Scraping web fallido')
-
-        if quality_score >= 8:
-            descripcion = 'Excelente - Datos completos y verificados'
-        elif quality_score >= 6:
-            descripcion = 'Buena - Datos mayormente completos'
-        elif quality_score >= 4:
-            descripcion = 'Regular - Datos parciales'
-        else:
-            descripcion = 'Baja - Datos limitados o simulados'
-
-        return {
-            'score': round(quality_score, 1),
-            'max_score': max_score,
-            'descripcion': descripcion,
-            'fortalezas': strengths,
-            'areas_mejora': issues
-        }
-
 
 def procesar_fondos_mutuos(fondo_id: str) -> Dict:
     """

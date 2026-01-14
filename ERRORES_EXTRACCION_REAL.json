@@ -1,0 +1,593 @@
+{
+  "resumen": {
+    "total_excel_analizados": 13,
+    "fondos_con_errores": 13,
+    "total_errores_encontrados": 48
+  },
+  "errores_por_tipo": {
+    "extraccion_fallida": 39,
+    "extraccion_incorrecta": 6,
+    "inconsistencia_logica": 3,
+    "formato_incorrecto": 0,
+    "validacion_faltante": 0
+  },
+  "ejemplos_errores": [
+    {
+      "fondo": "Mbi Deuda Chilena (APV)",
+      "archivo": "fondo_10198_APV_Mbi_Deuda_Chilena.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Administrador",
+      "valor_excel": "NaN",
+      "valor_esperado": "Debería extraerse del PDF",
+      "problema": "Campo Administrador es NaN - extracción completamente fallida",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Mbi Deuda Chilena (APV)",
+      "archivo": "fondo_10198_APV_Mbi_Deuda_Chilena.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Tolerancia al riesgo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Bajo / Media / Alto / Moderado / R1-R7",
+      "problema": "Campo crítico de perfil de riesgo está vacío - no se extrajo del PDF",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Mbi Deuda Chilena (APV)",
+      "archivo": "fondo_10198_APV_Mbi_Deuda_Chilena.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Mbi Deuda Chilena (APV)",
+      "archivo": "fondo_10198_APV_Mbi_Deuda_Chilena.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    },
+    {
+      "fondo": "Liquidez X (BE)",
+      "archivo": "fondo_10584_BE_Liquidez_X.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Administrador",
+      "valor_excel": "NaN",
+      "valor_esperado": "Debería extraerse del PDF",
+      "problema": "Campo Administrador es NaN - extracción completamente fallida",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Liquidez X (BE)",
+      "archivo": "fondo_10584_BE_Liquidez_X.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Tolerancia al riesgo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Bajo / Media / Alto / Moderado / R1-R7",
+      "problema": "Campo crítico de perfil de riesgo está vacío - no se extrajo del PDF",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Liquidez X (BE)",
+      "archivo": "fondo_10584_BE_Liquidez_X.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Liquidez X (BE)",
+      "archivo": "fondo_10584_BE_Liquidez_X.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    },
+    {
+      "fondo": "Liquidez X (BE)",
+      "archivo": "fondo_10584_BE_Liquidez_X.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "TAC",
+      "valor_excel": "NaN",
+      "valor_esperado": "Porcentaje (ej: 1.27%)",
+      "problema": "TAC (Tasa Anual de Costos) no extraída - costo crítico para el inversionista",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Chile Sostenible (APV)",
+      "archivo": "fondo_10772_APV_Chile_Sostenible.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Administrador",
+      "valor_excel": "NaN",
+      "valor_esperado": "Debería extraerse del PDF",
+      "problema": "Campo Administrador es NaN - extracción completamente fallida",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Chile Sostenible (APV)",
+      "archivo": "fondo_10772_APV_Chile_Sostenible.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Chile Sostenible (APV)",
+      "archivo": "fondo_10772_APV_Chile_Sostenible.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    },
+    {
+      "fondo": "Banchile-Acciones (B)",
+      "archivo": "fondo_8043_B_Banchile-Acciones.xlsx",
+      "tipo_error": "extraccion_incorrecta",
+      "campo": "Administrador",
+      "valor_excel": "por cualquier entidad bancaria. Banchile Administradora General de Fondos...",
+      "valor_esperado": "Nombre completo de administradora (ej: BANCHILE ADMINISTRADORA GENERAL DE FONDOS S.A.)",
+      "problema": "Regex capturó texto incorrecto - posiblemente parte de una frase más larga",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Banchile-Acciones (B)",
+      "archivo": "fondo_8043_B_Banchile-Acciones.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Banchile-Acciones (B)",
+      "archivo": "fondo_8043_B_Banchile-Acciones.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    },
+    {
+      "fondo": "Banchile-Acciones (B)",
+      "archivo": "fondo_8043_B_Banchile-Acciones.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Tiempo de rescate",
+      "valor_excel": "NaN",
+      "valor_esperado": "Número de días (ej: '4 días', '10 días corridos')",
+      "problema": "Plazo de rescate no extraído - información clave de liquidez faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Bice Liquidez Pesos (APV)",
+      "archivo": "fondo_8063_APV_Bice_Liquidez_Pesos.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Administrador",
+      "valor_excel": "NaN",
+      "valor_esperado": "Debería extraerse del PDF",
+      "problema": "Campo Administrador es NaN - extracción completamente fallida",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Bice Liquidez Pesos (APV)",
+      "archivo": "fondo_8063_APV_Bice_Liquidez_Pesos.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Bice Liquidez Pesos (APV)",
+      "archivo": "fondo_8063_APV_Bice_Liquidez_Pesos.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    },
+    {
+      "fondo": "Fm Bch Global Acc (APVDIGITAL)",
+      "archivo": "fondo_8088_APVDIGITAL_Fm_Bch_Global_Acc.xlsx",
+      "tipo_error": "extraccion_incorrecta",
+      "campo": "Administrador",
+      "valor_excel": "por cualquier entidad bancaria. Banchile Administradora General de Fondos...",
+      "valor_esperado": "Nombre completo de administradora (ej: BANCHILE ADMINISTRADORA GENERAL DE FONDOS S.A.)",
+      "problema": "Regex capturó texto incorrecto - posiblemente parte de una frase más larga",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Fm Bch Global Acc (APVDIGITAL)",
+      "archivo": "fondo_8088_APVDIGITAL_Fm_Bch_Global_Acc.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Fm Bch Global Acc (APVDIGITAL)",
+      "archivo": "fondo_8088_APVDIGITAL_Fm_Bch_Global_Acc.xlsx",
+      "tipo_error": "inconsistencia_logica",
+      "campo": "Inversión mínima vs Patrimonio Serie",
+      "valor_excel": "Inversión mínima: $88,693,885, Patrimonio Serie: CLP 88,693,885",
+      "valor_esperado": "Inversión mínima debería ser << Patrimonio Serie",
+      "problema": "Inversión mínima (88,693,885) > 50% del Patrimonio Serie (88,693,885) - IMPOSIBLE",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Fm Bch Global Acc (APVDIGITAL)",
+      "archivo": "fondo_8088_APVDIGITAL_Fm_Bch_Global_Acc.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Tiempo de rescate",
+      "valor_excel": "NaN",
+      "valor_esperado": "Número de días (ej: '4 días', '10 días corridos')",
+      "problema": "Plazo de rescate no extraído - información clave de liquidez faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Itau Mix (A)",
+      "archivo": "fondo_8290_A_Itau_Mix.xlsx",
+      "tipo_error": "extraccion_incorrecta",
+      "campo": "Administrador",
+      "valor_excel": "Comentario Manager ITAU ADMINISTRADORA GENERAL DE FONDOS...",
+      "valor_esperado": "Nombre completo de administradora (ej: BANCHILE ADMINISTRADORA GENERAL DE FONDOS S.A.)",
+      "problema": "Regex capturó texto incorrecto - posiblemente parte de una frase más larga",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Itau Mix (A)",
+      "archivo": "fondo_8290_A_Itau_Mix.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    },
+    {
+      "fondo": "Renta Bonos Chile (A)",
+      "archivo": "fondo_8676_A_Renta_Bonos_Chile.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Administrador",
+      "valor_excel": "NaN",
+      "valor_esperado": "Debería extraerse del PDF",
+      "problema": "Campo Administrador es NaN - extracción completamente fallida",
+      "severidad": "CRITICA"
+    },
+    {
+      "fondo": "Renta Bonos Chile (A)",
+      "archivo": "fondo_8676_A_Renta_Bonos_Chile.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Renta Bonos Chile (A)",
+      "archivo": "fondo_8676_A_Renta_Bonos_Chile.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    },
+    {
+      "fondo": "Rendimiento Uf (A)",
+      "archivo": "fondo_8853_A_Rendimiento_Uf.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Patrimonio Fondo",
+      "valor_excel": "NaN",
+      "valor_esperado": "Valor numérico con moneda (ej: CLP 384,062,533)",
+      "problema": "Patrimonio del fondo no fue extraído - campo financiero crítico faltante",
+      "severidad": "ALTA"
+    },
+    {
+      "fondo": "Rendimiento Uf (A)",
+      "archivo": "fondo_8853_A_Rendimiento_Uf.xlsx",
+      "tipo_error": "extraccion_fallida",
+      "campo": "Inversión mínima",
+      "valor_excel": "NaN",
+      "valor_esperado": "Monto o 'No tiene' / 'No contempla'",
+      "problema": "Campo Inversión mínima no extraído del PDF",
+      "severidad": "MEDIA"
+    }
+  ],
+  "validaciones_sugeridas": [
+    {
+      "validacion": "Inversión mínima vs Patrimonio Serie",
+      "logica": "if inversion_minima > patrimonio_serie * 0.1: FLAG_ERROR",
+      "razon": "Encontrados 10 fondos con problemas en este campo",
+      "tipo": "VALIDACION_LOGICA"
+    },
+    {
+      "validacion": "Administradora - texto válido",
+      "logica": "if 'por cualquier' in administradora or admin is NaN: FLAG_ERROR",
+      "razon": "Encontrados 12 fondos con administradora mal extraída",
+      "tipo": "VALIDACION_FORMATO"
+    },
+    {
+      "validacion": "Campos obligatorios no nulos",
+      "logica": "for campo in ['Administrador', 'Tolerancia al riesgo', 'Horizonte de inversión', 'TAC']: if pd.isna(campo): FLAG_ERROR",
+      "razon": "Campos críticos no pueden ser NaN - indican falla de extracción",
+      "tipo": "VALIDACION_COMPLETITUD"
+    }
+  ],
+  "campos_problematicos": {
+    "administradora": {
+      "errores": 12,
+      "patron_comun": "Extracción captura texto erróneo del PDF (frases circundantes en lugar del nombre oficial)",
+      "fondos_afectados": [
+        "Mbi Deuda Chilena (APV)",
+        "Liquidez X (BE)",
+        "Chile Sostenible (APV)",
+        "Bice Liquidez Pesos (APV)",
+        "Renta Bonos Chile (A)"
+      ]
+    },
+    "tolerancia_riesgo": {
+      "errores": 5,
+      "patron_comun": "Múltiples campos críticos con NaN - indica que regex no encontró match en el PDF",
+      "fondos_afectados": [
+        "Mbi Deuda Chilena (APV)",
+        "Liquidez X (BE)",
+        "Renta Argentina (A)",
+        "Activo 2045 (B)",
+        "Activo 2055 (B)"
+      ]
+    },
+    "patrimonio_fondo": {
+      "errores": 12,
+      "patron_comun": "Múltiples campos críticos con NaN - indica que regex no encontró match en el PDF",
+      "fondos_afectados": [
+        "Mbi Deuda Chilena (APV)",
+        "Liquidez X (BE)",
+        "Chile Sostenible (APV)",
+        "Banchile-Acciones (B)",
+        "Bice Liquidez Pesos (APV)"
+      ]
+    },
+    "monto_minimo": {
+      "errores": 10,
+      "patron_comun": "Confusión entre Patrimonio Serie e Inversión Mínima - valores idénticos o lógicamente imposibles",
+      "fondos_afectados": []
+    },
+    "tac": {
+      "errores": 2,
+      "patron_comun": "Múltiples campos críticos con NaN - indica que regex no encontró match en el PDF",
+      "fondos_afectados": []
+    },
+    "tiempo_rescate": {
+      "errores": 3,
+      "patron_comun": "Múltiples campos críticos con NaN - indica que regex no encontró match en el PDF",
+      "fondos_afectados": []
+    },
+    "horizonte_inversion": {
+      "errores": 1,
+      "patron_comun": "Múltiples campos críticos con NaN - indica que regex no encontró match en el PDF",
+      "fondos_afectados": []
+    }
+  },
+  "analisis_cross_reference_pdf": {
+    "metodo": "Comparación manual entre PDFs leídos y Excel generados",
+    "hallazgos_clave": [
+      "ADMINISTRADOR: En fondos Banchile aparece texto 'por cualquier entidad bancaria...' en lugar del nombre oficial",
+      "TOLERANCIA AL RIESGO: Múltiples fondos tienen este campo en NaN cuando el PDF claramente indica valores como 'Bajo', 'R6', 'Moderado'",
+      "PATRIMONIO FONDO: Mayoría de fondos tienen este campo en NaN aunque el PDF contiene la información",
+      "INVERSION MINIMA: En fondos 8088 y 9609 el valor es IDÉNTICO al patrimonio serie - confusión de campos",
+      "TIEMPO RESCATE: Varios fondos no extraen este campo a pesar de estar presente en PDFs"
+    ]
+  },
+  "analisis_codigo_fuente": {
+    "archivo_principal": "/Users/lucianoleroi/Desktop/Fran/sprint/sprint1/fondos_mutuos.py",
+    "funcion_extraccion": "_extract_extended_data_from_pdf (línea 1668)",
+    "causas_raiz_por_campo": {
+      "administradora": {
+        "lineas_codigo": "1898-1939",
+        "regex_utilizado": [
+          "r'Administradora[:\\s]*\\n\\s*([A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ\\s\\.]+(?:S\\.A\\.|SA|AGF)[^\\n]*(?:\\n[A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ\\s\\.]+)*)'",
+          "r'([A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ\\s\\.]+\\s+(?:ADMINISTRADORA|AGF)[A-Za-záéíóúñ\\s\\.]*(?:S\\.A\\.|SA)?)'",
+          "r'por\\s+([A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ\\s\\.]+(?:S\\.A\\.|SA|AGF))'"
+        ],
+        "diagnostico": {
+          "problema_principal": "Regex DEMASIADO AMBIGUO captura texto incorrecto",
+          "patron_erroneo": "Pattern 'r'por\\s+([A-ZÁÉÍÓÚÑ]...' captura fragmentos de frases como 'por cualquier entidad bancaria...'",
+          "evidencia_codigo": "Línea 1912-1913: No hay validación de longitud mínima ni exclusión de frases prohibidas",
+          "validacion_debil": "Línea 1927-1936: Validaciones de keywords son insuficientes - permiten texto corrupto",
+          "tasa_fallo": "12/13 fondos (92%) con extracción fallida o incorrecta"
+        },
+        "ejemplos_fallo": [
+          {
+            "fondo": "Banchile-Acciones",
+            "valor_extraido": "por cualquier entidad bancaria. Banchile Administradora General de Fondos",
+            "valor_esperado": "BANCHILE ADMINISTRADORA GENERAL DE FONDOS S.A.",
+            "causa": "Regex captura texto previo a nombre oficial"
+          },
+          {
+            "fondo": "Itau Mix",
+            "valor_extraido": "Comentario Manager ITAU ADMINISTRADORA GENERAL DE FONDOS",
+            "valor_esperado": "ITAU ADMINISTRADORA GENERAL DE FONDOS S.A.",
+            "causa": "Regex captura etiqueta 'Comentario Manager' junto con nombre"
+          }
+        ]
+      },
+      "tolerancia_riesgo": {
+        "lineas_codigo": "2148-2206",
+        "regex_utilizado": [
+          "r'Tolerancia\\s+al\\s+riesgo\\s*[:\\s]*\\s*(Baja|Media|Alta|Moderada|Conservadora|Agresiva)'",
+          "r'Tolerancia\\s+(?:al\\s+)?Riesgo\\s*[\\|\\s:]+(Baja|Media|Alta|Moderada)'"
+        ],
+        "diagnostico": {
+          "problema_principal": "Regex NO ENCUENTRA el patrón en PDFs con formato distinto",
+          "evidencia": "5/13 fondos tienen tolerancia en NaN a pesar de estar en PDF",
+          "causa_subyacente": "PDFs usan formato de tabla o layout multi-columna que regex lineal no captura",
+          "ejemplo_pdf": "PDF 10198: 'Tolerancia al Riesgo: Bajo' está en recuadro/tabla - regex espera formato de línea única",
+          "fallo_fallback": "Líneas 2184-2206: Patrones 'table-aware' también fallan - layout PDF demasiado complejo"
+        }
+      },
+      "patrimonio_fondo": {
+        "lineas_codigo": "1341-1380 (función _extract_patrimonio_fondo)",
+        "regex_utilizado": "r'([A-Z]{3})?\\s*\\$?\\s*([\\d.,]+)'",
+        "diagnostico": {
+          "problema_principal": "Regex busca 'Patrimonio Fondo' pero PDFs usan variantes no contempladas",
+          "evidencia": "12/13 fondos con patrimonio_fondo = NaN",
+          "analisis_pdfs": {
+            "pdf_10198": "Dice 'Patrimonio Serie' pero NO 'Patrimonio Fondo' - campo no existe en PDF",
+            "pdf_8043": "Dice 'Patrimonio Serie' solamente - sin total del fondo",
+            "pdf_8290": "Tiene 'Patrimonio fondo' Y 'Patrimonio serie' - regex DEBERÍA funcionar pero falla"
+          },
+          "causa_real": "INCONSISTENCIA EN PDFS - mayoría NO contiene 'Patrimonio Fondo', solo 'Patrimonio Serie'",
+          "problema_diseño": "Código asume que todos los PDFs tienen ambos campos - violación de invariante ETL"
+        }
+      },
+      "inversion_minima": {
+        "lineas_codigo": "1275-1339 (función _extract_inversion_minima)",
+        "regex_utilizado": "r'([A-Z]{3})\\s*\\$?\\s*([\\d.,]+)|\\$\\s*([\\d.,]+)\\s*([A-Z]{3})?'",
+        "diagnostico": {
+          "problema_principal": "Confusión entre Patrimonio Serie e Inversión Mínima",
+          "evidencia_critica": {
+            "fondo_8088": "Inversión mínima = $88,693,885 = Patrimonio Serie - IDÉNTICOS",
+            "fondo_9609": "Inversión mínima = $823,568 = Patrimonio Serie - IDÉNTICOS"
+          },
+          "causa_raiz": "Línea 1316: Regex NO VALIDA si número extraído ya pertenece a otro campo",
+          "fallo_logica": "Función NO cross-valida con patrimonio_serie antes de asignar valor",
+          "ausencia_validacion": "Líneas 1486-1491: Validación existe pero se ejecuta DESPUÉS de asignación - no previene extracción errónea"
+        }
+      },
+      "tiempo_rescate": {
+        "lineas_codigo": "Búsqueda de patrón inline en texto (no función dedicada)",
+        "regex_probable": "Búsqueda simple de 'Plazo Rescates:' o 'días'",
+        "diagnostico": {
+          "problema": "NO hay función especializada para extraer Tiempo de Rescate",
+          "evidencia": "3 fondos con tiempo_rescate = NaN",
+          "causa": "Extracción ad-hoc sin regex robusto - depende de formato exacto de PDF",
+          "pdfs_afectados": [
+            "Banchile-Acciones: PDF dice '10 días corridos'",
+            "Fm Bch Global Acc: PDF dice '10 días corridos'",
+            "Renta Argentina: PDF posiblemente sin esta información"
+          ]
+        }
+      }
+    },
+    "patrones_regex_completos": {
+      "total_regex_estaticos": "Aproximadamente 15-20 patrones definidos como variables",
+      "regex_dinamicos": "Múltiples patrones generados en loops (ej: administradora_patterns lista con 7 patrones)",
+      "fragilidad": {
+        "dependencia_layout": "ALTA - Regex asumen estructura de línea única",
+        "dependencia_keywords": "ALTA - Variaciones de texto rompen extracción",
+        "dependencia_formato_pdf": "CRÍTICA - PDFs con tablas/columnas causan fallo masivo"
+      },
+      "overlaps_detectados": [
+        {
+          "campo_1": "monto_minimo",
+          "campo_2": "patrimonio_serie",
+          "overlap": "Ambos buscan patrón '$XXX,XXX,XXX' - sin diferenciación contextual",
+          "resultado": "Confusión de valores - inversión_minima captura patrimonio_serie"
+        }
+      ]
+    }
+  },
+  "invariantes_etl": [
+    {
+      "invariante": "Un campo = una fuente de verdad",
+      "violaciones": [
+        "monto_minimo extrae de contexto ambiguo - puede capturar patrimonio_serie",
+        "administradora extrae de fragmentos de texto no validados"
+      ]
+    },
+    {
+      "invariante": "Campo faltante = NaN explícito, NO valor por defecto",
+      "estado": "RESPETADO - No hay defaults hardcodeados en extracción",
+      "nota": "Descripciones generadas por OpenAI son la excepción (pero están marcadas como 'Error generando descripción...')"
+    },
+    {
+      "invariante": "Patrimonio Fondo ≥ Patrimonio Serie",
+      "violaciones": [
+        "12/13 fondos con patrimonio_fondo = NaN - imposible validar"
+      ],
+      "validacion_codigo": "Línea 1494-1498 - validación existe pero nunca se ejecuta por falta de dato"
+    },
+    {
+      "invariante": "Inversión Mínima << Patrimonio Serie (factor 10x como mínimo)",
+      "violaciones": [
+        "Fondos 8088 y 9609: inv_minima = patrimonio_serie - violación total",
+        "Validación en línea 1486-1491 detecta pero NO corrige - solo logguea warning"
+      ]
+    },
+    {
+      "invariante": "Tolerancia al riesgo debe corresponder con horizonte de inversión",
+      "estado": "NO VALIDADO en código",
+      "ejemplo_inconsistencia": "Largo plazo + NaN en tolerancia = inconsistencia no detectada"
+    }
+  ],
+  "puntos_falla_silenciosa": [
+    {
+      "ubicacion": "Línea 1912-1913: match = re.search(pattern, texto_completo...)",
+      "problema": "Si match es None, loop continúa sin logguear fallo",
+      "impacto": "administradora queda como None sin traza de por qué falló"
+    },
+    {
+      "ubicacion": "Línea 2150-2181: tolerancia_patterns loop",
+      "problema": "Si ningún pattern hace match, campo queda None SIN warning",
+      "impacto": "5 fondos con tolerancia_riesgo = NaN - usuario no sabe por qué"
+    },
+    {
+      "ubicacion": "Función _extract_patrimonio_fondo (línea 1341)",
+      "problema": "Retorna None si no encuentra 'patrimonio fondo' en texto",
+      "impacto": "12 fondos con patrimonio_fondo = NaN - mayoría de PDFs no tiene este campo",
+      "fallo_diseño": "Función asume que campo existe - debería detectar y reportar ausencia"
+    },
+    {
+      "ubicacion": "Línea 1316: Extracción inversión mínima",
+      "problema": "No valida si número extraído ya fue asignado a otro campo",
+      "impacto": "Duplicación de valores entre inv_minima y patrimonio_serie"
+    },
+    {
+      "ubicacion": "Try/except genéricos sin re-raise",
+      "problema": "Errores de extracción pueden ser tragados sin dejar traza",
+      "ejemplo": "Líneas 1806-1813: OCR fallback - error capturado pero procesamiento continúa"
+    }
+  ],
+  "campos_correctos": {
+    "TAC": {
+      "fondos_correctos": "11/13",
+      "metodo": "Regex robusto + extracción de tabla",
+      "razon_exito": "Formato muy consistente entre PDFs - siempre aparece como 'TAC Serie (IVA incluido) X.XX%'"
+    },
+    "TAC_industria": {
+      "fondos_correctos": "13/13",
+      "metodo": "Similar a TAC",
+      "razon_exito": "Campo estandarizado por regulación CMF"
+    },
+    "horizonte_inversion": {
+      "fondos_correctos": "12/13",
+      "metodo": "Regex + keywords normalizados",
+      "razon_exito": "Valores limitados (Corto/Mediano/Largo Plazo) - fácil de normalizar"
+    },
+    "patrimonio_serie": {
+      "fondos_correctos": "11/13",
+      "metodo": "Función dedicada _extract_patrimonio_serie",
+      "razon_exito": "Campo SIEMPRE presente en PDFs - regex bien diseñado"
+    }
+  }
+}

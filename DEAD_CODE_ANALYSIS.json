@@ -1,0 +1,412 @@
+{
+  "funciones_muertas": [
+    {
+      "nombre": "_extract_pdf_links_from_cmf_page",
+      "linea": 595,
+      "razon": "Nunca llamada - 0 referencias en código",
+      "lineas_codigo": 129,
+      "tipo": "método de clase",
+      "descripcion": "Extrae enlaces de folletos PDF desde página CMF. Código legacy no usado.",
+      "impacto": "MEDIO - 129 líneas, funcionalidad duplicada por _download_pdf_with_selenium"
+    },
+    {
+      "nombre": "_download_pdf_from_cmf",
+      "linea": 1171,
+      "razon": "Nunca llamada - 0 referencias. Reemplazada por _download_pdf_from_cmf_improved",
+      "lineas_codigo": 147,
+      "tipo": "método de clase",
+      "descripcion": "Método legacy de descarga PDF con POST request directo. Obsoleto.",
+      "impacto": "ALTO - 147 líneas, duplica funcionalidad de _download_pdf_from_cmf_improved"
+    },
+    {
+      "nombre": "_validate_cross_field_consistency",
+      "linea": 1745,
+      "razon": "Nunca llamada - 0 referencias",
+      "lineas_codigo": 50,
+      "tipo": "método de clase",
+      "descripcion": "Validación cruzada de campos extraídos (inversión mínima vs patrimonio, TAC, etc). Nunca invocada.",
+      "impacto": "BAJO - 50 líneas, validación útil pero no implementada en pipeline"
+    },
+    {
+      "nombre": "_log_extraction_failures",
+      "linea": 1795,
+      "razon": "Nunca llamada - 0 referencias",
+      "lineas_codigo": 58,
+      "tipo": "método de clase",
+      "descripcion": "Log detallado de campos no extraídos. Logging nunca ejecutado.",
+      "impacto": "BAJO - 58 líneas, útil para debugging pero no integrado"
+    },
+    {
+      "nombre": "_process_portfolio_data",
+      "linea": 4004,
+      "razon": "Nunca llamada - 0 referencias. Reemplazada por _process_portfolio_data_dynamic",
+      "lineas_codigo": 39,
+      "tipo": "método de clase",
+      "descripcion": "Procesamiento estático de cartera. Obsoleto por versión dinámica.",
+      "impacto": "MEDIO - 39 líneas, funcionalidad duplicada"
+    },
+    {
+      "nombre": "_calculate_fund_metrics",
+      "linea": 4149,
+      "razon": "Nunca llamada - 0 referencias",
+      "lineas_codigo": 77,
+      "tipo": "método de clase",
+      "descripcion": "Cálculo de métricas avanzadas (clasificación riesgo detallada, perfil inversionista ideal, ventajas/desventajas, comparación benchmarks, proyección rentabilidad). Gran función analítica NUNCA USADA.",
+      "impacto": "ALTO - 77 líneas de lógica analítica compleja nunca ejecutada"
+    },
+    {
+      "nombre": "_calculate_data_quality_score",
+      "linea": 4243,
+      "razon": "Nunca llamada - 0 referencias",
+      "lineas_codigo": 36,
+      "tipo": "método de clase",
+      "descripcion": "Calcula score de calidad de datos (0-100) basado en completitud de campos críticos/importantes/opcionales. Nunca invocada.",
+      "impacto": "MEDIO - 36 líneas, métrica de calidad útil pero no implementada"
+    },
+    {
+      "nombre": "_generate_confidence_warnings",
+      "linea": 4279,
+      "razon": "Nunca llamada - 0 referencias",
+      "lineas_codigo": 35,
+      "tipo": "método de clase",
+      "descripcion": "Genera warnings de confianza basados en calidad de datos (baja confianza, campos faltantes, composición vacía, errores). Nunca usada.",
+      "impacto": "MEDIO - 35 líneas, validación de calidad no ejecutada"
+    },
+    {
+      "nombre": "_generate_simple_excel",
+      "linea": 4519,
+      "razon": "Nunca llamada - 0 referencias. Método de respaldo nunca invocado.",
+      "lineas_codigo": 20,
+      "tipo": "método de clase",
+      "descripcion": "Fallback para generar Excel simple (nombre, tipo, riesgo, rentabilidad). Backup nunca necesitado.",
+      "impacto": "BAJO - 20 líneas, fallback no usado"
+    },
+    {
+      "nombre": "_generate_fund_investment_analysis",
+      "linea": 4862,
+      "razon": "Nunca llamada - 0 referencias",
+      "lineas_codigo": 67,
+      "tipo": "método de clase",
+      "descripcion": "Genera análisis de inversión completo (resumen ejecutivo, puntos clave, riesgos, oportunidades, recomendación). Función analítica compleja NUNCA EJECUTADA.",
+      "impacto": "ALTO - 67 líneas de lógica de análisis financiero nunca usada"
+    },
+    {
+      "nombre": "_assess_data_quality",
+      "linea": 4929,
+      "razon": "Nunca llamada - 0 referencias",
+      "lineas_codigo": 72,
+      "tipo": "método de clase",
+      "descripcion": "Evalúa calidad y completitud de datos (score, issues, strengths, descripción). Gran función de evaluación NUNCA INVOCADA.",
+      "impacto": "ALTO - 72 líneas de evaluación de calidad nunca ejecutada"
+    }
+  ],
+  "funciones_zombie": [],
+  "funciones_vivas": [
+    {
+      "nombre": "safe_str_concat",
+      "linea": 31,
+      "referencias": 3,
+      "descripcion": "Concatenación segura de strings filtrando None. VIVA - usada en construcción de URLs."
+    },
+    {
+      "nombre": "request_with_retry",
+      "linea": 53,
+      "referencias": 10,
+      "descripcion": "HTTP GET con retry automático y backoff exponencial. VIVA - usada extensivamente en scraping."
+    },
+    {
+      "nombre": "_wait_for_download_complete",
+      "linea": 120,
+      "referencias": 2,
+      "descripcion": "Poll directorio hasta que descarga PDF completa. VIVA - usada en Selenium downloads."
+    },
+    {
+      "nombre": "_init_cache_system",
+      "linea": 226,
+      "referencias": "Llamada en __init__",
+      "descripcion": "Inicializa sistema de caché de PDFs. VIVA - parte del constructor."
+    },
+    {
+      "nombre": "_get_cached_pdf",
+      "linea": 248,
+      "referencias": "Múltiples",
+      "descripcion": "Verifica si existe PDF en caché válido. VIVA - usada antes de descargas."
+    },
+    {
+      "nombre": "_save_to_cache",
+      "linea": 315,
+      "referencias": "Múltiples",
+      "descripcion": "Guarda PDF en sistema de caché. VIVA - usada post-descarga."
+    },
+    {
+      "nombre": "_clean_expired_cache",
+      "linea": 377,
+      "referencias": "Llamada en __init__",
+      "descripcion": "Limpia PDFs expirados del caché. VIVA - mantenimiento de caché."
+    },
+    {
+      "nombre": "_validate_cmf_health",
+      "linea": 426,
+      "referencias": "Llamada en __init__",
+      "descripcion": "Valida salud del sistema de scraping CMF. VIVA - validación proactiva."
+    },
+    {
+      "nombre": "_log_cache_statistics",
+      "linea": 460,
+      "referencias": "Llamada al final",
+      "descripcion": "Muestra estadísticas de uso del caché. VIVA - reporting final."
+    },
+    {
+      "nombre": "_get_cmf_page_with_params",
+      "linea": 504,
+      "referencias": "Múltiples",
+      "descripcion": "Busca URL completa de página CMF con parámetros. VIVA - usada en scraping."
+    },
+    {
+      "nombre": "_extract_rut_base",
+      "linea": 724,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae RUT base del RUN. VIVA - procesamiento de identificadores."
+    },
+    {
+      "nombre": "_download_pdf_from_cmf_improved",
+      "linea": 735,
+      "referencias": "Múltiples",
+      "descripcion": "Método mejorado de descarga PDF con Selenium. VIVA - método principal de descarga."
+    },
+    {
+      "nombre": "_download_pdf_with_selenium",
+      "linea": 791,
+      "referencias": "Múltiples",
+      "descripcion": "Usa Selenium para descargar PDF. VIVA - motor de descarga automatizada."
+    },
+    {
+      "nombre": "_normalize_ocr_text",
+      "linea": 1318,
+      "referencias": "Múltiples",
+      "descripcion": "Normaliza texto con OCR corrupto. VIVA - pre-procesamiento de PDFs."
+    },
+    {
+      "nombre": "_detect_ocr_corruption",
+      "linea": 1372,
+      "referencias": "Múltiples",
+      "descripcion": "Detecta corrupción OCR. VIVA - validación de extracción."
+    },
+    {
+      "nombre": "_extract_tac_serie",
+      "linea": 1397,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae TAC Serie de PDF. VIVA - extracción de campo crítico."
+    },
+    {
+      "nombre": "_extract_tac_industria",
+      "linea": 1437,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae TAC Industria de PDF. VIVA - extracción de campo crítico."
+    },
+    {
+      "nombre": "_extract_inversion_minima",
+      "linea": 1476,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae inversión mínima de PDF. VIVA - extracción de campo crítico."
+    },
+    {
+      "nombre": "_extract_patrimonio_fondo",
+      "linea": 1619,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae patrimonio del fondo. VIVA - extracción de campo crítico."
+    },
+    {
+      "nombre": "_extract_patrimonio_serie",
+      "linea": 1657,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae patrimonio de la serie. VIVA - extracción de campo crítico."
+    },
+    {
+      "nombre": "_extract_rut",
+      "linea": 1714,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae RUT del contenido PDF. VIVA - validación cruzada."
+    },
+    {
+      "nombre": "_segment_pdf_by_sections",
+      "linea": 1853,
+      "referencias": "Múltiples",
+      "descripcion": "Segmenta PDF en secciones semánticas. VIVA - pre-procesamiento estructural."
+    },
+    {
+      "nombre": "_extract_extended_data_from_pdf",
+      "linea": 1946,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae datos extendidos de PDF (función principal de extracción). VIVA - corazón del parsing."
+    },
+    {
+      "nombre": "_clasificar_activo",
+      "linea": 3087,
+      "referencias": "Múltiples",
+      "descripcion": "Clasifica activo en categorías. VIVA - usada en composición portafolio."
+    },
+    {
+      "nombre": "_scrape_fund_status_from_cmf",
+      "linea": 3116,
+      "referencias": "Múltiples",
+      "descripcion": "Scrape estado del fondo desde CMF. VIVA - obtención de fecha_valor_cuota."
+    },
+    {
+      "nombre": "_extract_data_from_pdf",
+      "linea": 3278,
+      "referencias": "Múltiples",
+      "descripcion": "Wrapper para extracción PDF (compatibilidad). VIVA - interfaz legacy."
+    },
+    {
+      "nombre": "_get_fintual_data",
+      "linea": 3299,
+      "referencias": "Múltiples",
+      "descripcion": "Obtiene datos desde Fintual API (3 capas). VIVA - fuente de datos externa."
+    },
+    {
+      "nombre": "_scrape_cmf_funds_list",
+      "linea": 3400,
+      "referencias": "Múltiples",
+      "descripcion": "Scrape lista completa de fondos CMF. VIVA - descubrimiento de fondos."
+    },
+    {
+      "nombre": "_search_fund_in_cmf_by_rut",
+      "linea": 3491,
+      "referencias": "Múltiples",
+      "descripcion": "Busca fondo en CMF por RUT. VIVA - búsqueda principal."
+    },
+    {
+      "nombre": "_search_fund_in_cmf",
+      "linea": 3557,
+      "referencias": "Múltiples",
+      "descripcion": "Busca fondo por nombre (legacy). VIVA - fallback de búsqueda."
+    },
+    {
+      "nombre": "_get_fund_financial_data",
+      "linea": 3613,
+      "referencias": 2,
+      "descripcion": "Obtiene datos financieros desde CMF. VIVA - extracción complementaria."
+    },
+    {
+      "nombre": "_get_fund_portfolio_data",
+      "linea": 3707,
+      "referencias": 2,
+      "descripcion": "Obtiene datos de cartera desde CMF. VIVA - extracción de composición."
+    },
+    {
+      "nombre": "_parse_portfolio_content_dynamic",
+      "linea": 3771,
+      "referencias": 2,
+      "descripcion": "Parsea contenido de cartera dinámicamente. VIVA - procesamiento de cartera."
+    },
+    {
+      "nombre": "_process_portfolio_data_dynamic",
+      "linea": 3858,
+      "referencias": 2,
+      "descripcion": "Procesa datos crudos de cartera. VIVA - normalización de cartera."
+    },
+    {
+      "nombre": "_classify_instrument_dynamic",
+      "linea": 3973,
+      "referencias": 2,
+      "descripcion": "Clasifica instrumento financiero dinámicamente. VIVA - categorización."
+    },
+    {
+      "nombre": "_classify_instrument",
+      "linea": 4043,
+      "referencias": 1,
+      "descripcion": "Clasifica instrumento (versión estática). VIVA - usada en _process_portfolio_data (que está muerta, pero la función tiene return útil)."
+    },
+    {
+      "nombre": "_extract_numeric_value",
+      "linea": 4060,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae valor numérico de texto. VIVA - utility usada extensivamente."
+    },
+    {
+      "nombre": "_extract_percentage_value",
+      "linea": 4074,
+      "referencias": "Múltiples",
+      "descripcion": "Extrae valor porcentual. VIVA - utility usada extensivamente."
+    },
+    {
+      "nombre": "_generate_ai_description",
+      "linea": 4087,
+      "referencias": "Múltiples",
+      "descripcion": "Genera descripción con OpenAI. VIVA - enriquecimiento con IA."
+    },
+    {
+      "nombre": "_get_default_prompt",
+      "linea": 4134,
+      "referencias": 1,
+      "descripcion": "Prompt por defecto para OpenAI. VIVA - usada en _generate_ai_description."
+    },
+    {
+      "nombre": "_analyze_asset_distribution",
+      "linea": 4226,
+      "referencias": 2,
+      "descripcion": "Analiza distribución de activos. VIVA - usada en _calculate_fund_metrics (que está muerta, pero podría reactivarse)."
+    },
+    {
+      "nombre": "_generate_excel",
+      "linea": 4314,
+      "referencias": "Múltiples",
+      "descripcion": "Genera archivo Excel con estructura de 2 hojas. VIVA - output principal del pipeline."
+    },
+    {
+      "nombre": "_classify_investment_type",
+      "linea": 4505,
+      "referencias": 1,
+      "descripcion": "Clasifica tipo de inversión. VIVA - usada en _generate_excel."
+    },
+    {
+      "nombre": "procesar_fondos_mutuos",
+      "linea": 4539,
+      "referencias": "Múltiples",
+      "descripcion": "Función principal de procesamiento. VIVA - entry point del processor."
+    },
+    {
+      "nombre": "procesar_fondos_mutuos",
+      "linea": 5001,
+      "referencias": "Múltiples",
+      "descripcion": "Wrapper module-level. VIVA - interfaz pública."
+    }
+  ],
+  "resumen": {
+    "total_funciones": 57,
+    "muertas": 11,
+    "zombies": 0,
+    "vivas": 46,
+    "lineas_eliminables": 730,
+    "porcentaje_codigo_muerto": "14.5%",
+    "notas": [
+      "11 funciones NUNCA son llamadas (19.3% de todas las funciones)",
+      "730 líneas de código eliminables (14.5% del archivo de 5043 líneas)",
+      "Funciones muertas más grandes: _download_pdf_from_cmf (147 líneas), _extract_pdf_links_from_cmf_page (129 líneas)",
+      "Funciones analíticas avanzadas nunca usadas: _calculate_fund_metrics, _generate_fund_investment_analysis, _assess_data_quality",
+      "Funciones de validación nunca ejecutadas: _validate_cross_field_consistency, _log_extraction_failures, _calculate_data_quality_score, _generate_confidence_warnings",
+      "Métodos legacy reemplazados: _download_pdf_from_cmf (por _download_pdf_from_cmf_improved), _process_portfolio_data (por _process_portfolio_data_dynamic)"
+    ],
+    "recomendaciones": [
+      "CRÍTICO: Eliminar _download_pdf_from_cmf (147 líneas duplicadas)",
+      "CRÍTICO: Eliminar _extract_pdf_links_from_cmf_page (129 líneas obsoletas)",
+      "ALTO: Considerar activar funciones de validación (_validate_cross_field_consistency, _log_extraction_failures) para mejorar debugging",
+      "ALTO: Considerar activar funciones de calidad (_calculate_data_quality_score, _generate_confidence_warnings) para metadata de Excel",
+      "MEDIO: Evaluar si funciones analíticas (_calculate_fund_metrics, _generate_fund_investment_analysis, _assess_data_quality) deben activarse o eliminarse",
+      "BAJO: Eliminar _generate_simple_excel (fallback nunca necesitado)",
+      "BAJO: Eliminar _process_portfolio_data (versión estática obsoleta)"
+    ]
+  },
+  "detalles_tecnicos": {
+    "metodo_analisis": "Análisis estático con grep de referencias + inspección de return/logger/print/self.x=",
+    "criterios_clasificacion": {
+      "MUERTA": "0 referencias en código (excluyendo definición)",
+      "ZOMBIE": "Llamada pero no produce output (no return útil, no logger, no print, no modifica self)",
+      "VIVA": "Llamada Y produce output o side effects"
+    },
+    "archivo_analizado": "sprint1/fondos_mutuos.py",
+    "total_lineas_archivo": 5043,
+    "fecha_analisis": "2026-01-13"
+  }
+}
