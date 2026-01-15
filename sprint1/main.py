@@ -359,9 +359,14 @@ def main():
         processor = FondosMutuosProcessor()
         todos_los_fondos = processor._scrape_cmf_funds_list()
 
-        # Extraer nombres únicos de fondos
-        fondos_unicos = list(set([f['nombre'].lower() for f in todos_los_fondos if 'nombre' in f]))
-        print(f" Encontrados {len(fondos_unicos)} fondos únicos en CMF")
+        # Extraer RUTs únicos de fondos (formato: "RUT-DV" ej: "9049-2")
+        # Usar RUT en lugar de nombre para mejor precisión en búsquedas
+        fondos_unicos = list(set([
+            f['rut_fondo'].split('-')[0]  # Extraer solo el RUT base sin dígito verificador
+            for f in todos_los_fondos
+            if 'rut_fondo' in f and f['rut_fondo']
+        ]))
+        print(f" Encontrados {len(fondos_unicos)} fondos únicos en CMF (por RUT)")
 
         print(f"\n PROCESANDO {len(fondos_unicos)} FONDOS EN BATCH:")
         print("-" * 50)
