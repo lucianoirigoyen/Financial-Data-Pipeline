@@ -28673,3 +28673,136 @@
 2026-01-15 01:16:27,826 - INFO - Driver [/Users/lucianoleroi/.wdm/drivers/chromedriver/mac64/143.0.7499.192/chromedriver-mac-x64/chromedriver] found in cache
 2026-01-15 01:16:29,109 - INFO - [SELENIUM] ✓ Chrome started
 2026-01-15 01:16:29,109 - INFO - [SELENIUM] Navegando a: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8264&ti...
+2026-01-15 01:16:40,706 - INFO - [SELENIUM] ✓ Page loaded: - - CMF
+2026-01-15 01:16:40,706 - INFO - [SELENIUM] Waiting for JavaScript and AJAX to load...
+2026-01-15 01:16:40,720 - INFO - [SELENIUM] ✓ Tabs element loaded
+2026-01-15 01:16:40,727 - INFO - [SELENIUM] ✓ AJAX requests completed
+2026-01-15 01:16:40,733 - INFO - [SELENIUM] ✓ Document ready state: complete
+2026-01-15 01:16:40,733 - INFO - [SELENIUM] Scrolling and activating content...
+2026-01-15 01:16:43,769 - INFO - [SELENIUM] ✓ Tab 'Folletos' activado con script
+2026-01-15 01:16:45,774 - INFO - [SELENIUM] Looking for PDF links (múltiples selectors)...
+2026-01-15 01:16:45,801 - INFO - [SELENIUM] ✓ Encontrados 173 enlaces con selector: //a[contains(@onclick, 'verFolleto') or contains(@onclick, '...
+2026-01-15 01:16:45,801 - INFO - [SELENIUM] ✓ Encontrados 173 enlaces potenciales
+2026-01-15 01:16:45,801 - INFO - [SELENIUM] Múltiples enlaces encontrados, filtrando por RUT 8264...
+2026-01-15 01:16:45,815 - INFO - [SELENIUM] ✓ Enlace correcto encontrado (contiene RUT 8264)
+2026-01-15 01:16:45,824 - INFO - [SELENIUM] Usando enlace - href: javascript:void(0)...
+2026-01-15 01:16:45,824 - INFO - [SELENIUM] Usando enlace - onclick: verFolleto_H('8264','A','96767630','2018100175195')...
+2026-01-15 01:16:45,824 - INFO - [SELENIUM] Archivos existentes antes del click: 33
+2026-01-15 01:16:45,824 - INFO - [SELENIUM] Executing click...
+2026-01-15 01:16:45,837 - INFO - [DOWNLOAD POLL] Waiting for download to complete (max 60s)...
+2026-01-15 01:17:46,208 - ERROR - [DOWNLOAD POLL] Timeout after 60s
+2026-01-15 01:17:46,208 - WARNING - [SELENIUM] ❌ Download failed or timeout
+2026-01-15 01:17:46,370 - INFO - [SELENIUM] Navegador cerrado
+2026-01-15 01:17:46,370 - WARNING - [CMF PDF] ❌ No se pudo descargar PDF
+2026-01-15 01:17:46,370 - WARNING -  PDF no disponible - Continuando con datos CMF disponibles
+2026-01-15 01:17:46,370 - INFO -  Fase 3: Generando descripción con IA...
+2026-01-15 01:17:50,145 - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-01-15 01:17:50,146 - INFO - Retrying request to /chat/completions in 0.474806 seconds
+2026-01-15 01:17:51,400 - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-01-15 01:17:51,401 - INFO - Retrying request to /chat/completions in 0.972706 seconds
+2026-01-15 01:17:53,313 - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-01-15 01:17:53,314 - ERROR - Error generando descripción con IA: Error code: 429 - {'error': {'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, read the docs: https://platform.openai.com/docs/guides/error-codes/api-errors.', 'type': 'insufficient_quota', 'param': None, 'code': 'insufficient_quota'}}
+2026-01-15 01:17:53,314 - INFO -  Fase 5: Generando archivo Excel avanzado...
+2026-01-15 01:17:53,314 - INFO - [EXCEL] Generando archivo: fondo_8264_UNICA_FONDO_MUTUO_DEUDA_CORPORATIVA_DÓLAR.xlsx
+2026-01-15 01:17:53,314 - INFO - [EXCEL] RUT=8264, Serie=UNICA, Nombre=FONDO MUTUO DEUDA CORPORATIVA DÓLAR
+2026-01-15 01:17:53,343 - INFO -  Archivo Excel generado: /Users/lucianoleroi/Desktop/Fran/sprint/outputs/excel/fondo_8264_UNICA_FONDO_MUTUO_DEUDA_CORPORATIVA_DÓLAR.xlsx
+2026-01-15 01:17:53,343 - INFO - ✓ Validación exitosa: Archivo Excel existe y tiene 6193 bytes
+2026-01-15 01:17:53,343 - INFO - ============================================================
+2026-01-15 01:17:53,344 - INFO - [CACHE] ESTADÍSTICAS DE CACHÉ DE PDFs
+2026-01-15 01:17:53,344 - INFO - ============================================================
+2026-01-15 01:17:53,344 - INFO - [CACHE] Cache Hits:        0
+2026-01-15 01:17:53,344 - INFO - [CACHE] Cache Misses:      1
+2026-01-15 01:17:53,344 - INFO - [CACHE] Nuevas Descargas:  1
+2026-01-15 01:17:53,344 - INFO - [CACHE] Total Consultas:   1
+2026-01-15 01:17:53,344 - INFO - [CACHE] Tasa de Aciertos:  0.0%
+2026-01-15 01:17:53,344 - INFO - ============================================================
+2026-01-15 01:17:53,344 - INFO - [CACHE] PDFs en caché:     0
+2026-01-15 01:17:53,344 - INFO - [CACHE] Tamaño total:      0.00 MB
+2026-01-15 01:17:53,344 - INFO - ============================================================
+2026-01-15 01:17:53,359 - INFO -  Fondo 8264 procesado exitosamente con mejoras dinámicas
+2026-01-15 01:17:53,359 - INFO -  Composición cartera: 0 activos procesados dinámicamente
+2026-01-15 01:17:53,359 - INFO - [262] ✅ SUCCESS (108.04s)
+2026-01-15 01:17:55,363 - INFO - 
+================================================================================
+2026-01-15 01:17:55,363 - INFO - [263/1306] Procesando: 10446
+2026-01-15 01:17:55,363 - INFO - ================================================================================
+2026-01-15 01:17:55,363 - INFO -  Iniciando procesamiento de fondo: 10446
+2026-01-15 01:17:55,422 - INFO - [CACHE] Directorio de caché inicializado: /Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs
+2026-01-15 01:17:55,423 - INFO - [CACHE] Sistema de caché ya inicializado
+2026-01-15 01:17:55,537 - INFO - [STRUCTURE] Iniciando monitoreo de estructura CMF...
+2026-01-15 01:17:55,538 - INFO - [STRUCTURE] Accediendo a: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8052&tipoentidad=RGFMU
+2026-01-15 01:17:57,809 - ERROR - [STRUCTURE] Error de conexión: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-01-15 01:17:57,810 - INFO - [ALERT] 2026-01-15 01:17:57 | CRITICAL | Error de conexión al monitorear estructura: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-01-15 01:17:57,810 - ERROR - [CMF HEALTH] Status: critical ✗ - Sistema puede no funcionar
+2026-01-15 01:17:57,810 - ERROR - [CMF HEALTH] ACCIÓN REQUERIDA: Ejecutar 'python run_cmf_monitor.py' para diagnóstico completo
+2026-01-15 01:17:57,810 - ERROR - [CMF HEALTH] Errores detectados:
+2026-01-15 01:17:57,810 - ERROR - [CMF HEALTH]   - Error de conexión: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-01-15 01:17:57,813 - INFO -  INICIANDO PROCESAMIENTO CON SCRAPING REAL para: 10446
+2026-01-15 01:17:57,813 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 01:17:57,814 - INFO -  Fase 0: Verificando PDF en cache...
+2026-01-15 01:17:57,814 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 01:17:57,814 - INFO - [CACHE CHECK] fondo_id detectado como RUT: 10446
+2026-01-15 01:17:57,814 - INFO - [CACHE MISS] No se encontró PDF en cache para RUT 10446
+2026-01-15 01:17:57,814 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 01:17:57,814 - INFO -  Fase 1: Obteniendo datos de Fintual (3 CAPAS)...
+2026-01-15 01:17:57,814 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 01:17:57,814 - INFO - [FINTUAL CAPA 1] Buscando fondo: 10446
+2026-01-15 01:17:58,601 - INFO - [FINTUAL CAPA 1] Fondo encontrado: FONDO MUTUO BANCHILE DEPÓSITO PLUS XIV, RUN: 10446-9, RUT: 10446
+2026-01-15 01:17:58,601 - INFO - [FINTUAL CAPA 3] Obteniendo series del fondo ID: 4241
+2026-01-15 01:17:59,455 - INFO - [FINTUAL CAPA 3] Encontradas 4 series del fondo
+2026-01-15 01:17:59,461 - INFO -  Fecha valor cuota desde Fintual: 2024-04-22
+2026-01-15 01:17:59,461 - INFO -  Datos de Fintual obtenidos para: FONDO MUTUO BANCHILE DEPÓSITO PLUS XIV
+2026-01-15 01:17:59,461 - INFO -  RUN: 10446-9, RUT base: 10446
+2026-01-15 01:17:59,461 - INFO -  Series encontradas: 4
+2026-01-15 01:17:59,461 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 01:17:59,462 - INFO -  Fase 2: Buscando fondo en CMF usando RUT...
+2026-01-15 01:17:59,462 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 01:17:59,462 - INFO -  [ESTRATEGIA 1] Buscando por RUT: 10446
+2026-01-15 01:17:59,462 - INFO - [CMF] Buscando fondo con RUT: 10446 en lista completa de fondos
+2026-01-15 01:17:59,462 - INFO - Obteniendo lista completa de fondos desde CMF...
+2026-01-15 01:18:02,873 - INFO - Encontrados 1306 fondos únicos en CMF
+2026-01-15 01:18:02,873 - INFO - [CMF] ✓ Fondo encontrado: FM BCH DEP PLUS XIV (RUT: 10446-9)
+2026-01-15 01:18:02,873 - INFO -  Fondo encontrado en CMF: FM BCH DEP PLUS XIV
+2026-01-15 01:18:02,873 - INFO -  RUT CMF: 10446, RUT completo: 10446-9
+2026-01-15 01:18:02,873 - INFO - [RUN CMF] Extraído de rut_fondo: 10446-9
+2026-01-15 01:18:02,873 - INFO - [RUN CMF] Final: RUN=10446-9, RUT_BASE=10446
+2026-01-15 01:18:02,873 - INFO -  Extrayendo estado desde CMF (ANTES de descargar PDF)...
+2026-01-15 01:18:02,873 - INFO - [CMF STATUS] Scraping status from: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10446&tipoentidad=RGFMU&pestania=7
+2026-01-15 01:18:03,755 - WARNING - [HTTP RETRY] Exception ConnectionError en https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10446&t, retry 1/3 en 1s
+2026-01-15 01:18:05,852 - WARNING - [HTTP RETRY] Exception ConnectionError en https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10446&t, retry 2/3 en 2s
+2026-01-15 01:18:08,942 - ERROR - [HTTP RETRY] Falló tras 3 intentos: ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-01-15 01:18:08,942 - WARNING - [CMF STATUS] HTTP None para RUT 10446
+2026-01-15 01:18:08,943 - INFO -  Estado fondo obtenido: Desconocido (sin fecha_valor_cuota)
+2026-01-15 01:18:08,943 - INFO -  ✓ Fondo procesable - Estado: Desconocido
+2026-01-15 01:18:08,943 - INFO -  MATCH EXITOSO: RUT de Fintual coincide con RUT de CMF
+2026-01-15 01:18:08,943 - INFO -  Intentando descargar PDF del folleto informativo...
+2026-01-15 01:18:08,943 - INFO - [CMF PDF SELENIUM] Iniciando descarga para RUT: 10446
+2026-01-15 01:18:08,943 - INFO - [CMF] Buscando página de entidad para RUT: 10446, pestaña: 68
+2026-01-15 01:18:10,587 - INFO - [CMF] RUT no encontrado en HTML, intentando acceso directo...
+2026-01-15 01:18:11,370 - INFO - [CMF] ✓ Acceso directo exitoso (sin row parameter)
+2026-01-15 01:18:11,371 - INFO - [CMF PDF] ✓ URL folletos: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10446&t...
+2026-01-15 01:18:11,371 - INFO - [SELENIUM] Iniciando navegador Chrome headless...
+2026-01-15 01:18:11,371 - INFO - [SELENIUM] Using Chrome binary: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+2026-01-15 01:18:11,372 - INFO - ====== WebDriver manager ======
+2026-01-15 01:18:11,914 - INFO - Get LATEST chromedriver version for google-chrome
+2026-01-15 01:18:12,238 - INFO - Get LATEST chromedriver version for google-chrome
+2026-01-15 01:18:12,490 - INFO - Driver [/Users/lucianoleroi/.wdm/drivers/chromedriver/mac64/143.0.7499.192/chromedriver-mac-x64/chromedriver] found in cache
+2026-01-15 01:18:13,985 - INFO - [SELENIUM] ✓ Chrome started
+2026-01-15 01:18:13,985 - INFO - [SELENIUM] Navegando a: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10446&t...
+2026-01-15 01:18:24,172 - INFO - [SELENIUM] ✓ Page loaded: - - CMF
+2026-01-15 01:18:24,172 - INFO - [SELENIUM] Waiting for JavaScript and AJAX to load...
+2026-01-15 01:18:24,184 - INFO - [SELENIUM] ✓ Tabs element loaded
+2026-01-15 01:18:24,190 - INFO - [SELENIUM] ✓ AJAX requests completed
+2026-01-15 01:18:24,195 - INFO - [SELENIUM] ✓ Document ready state: complete
+2026-01-15 01:18:24,196 - INFO - [SELENIUM] Scrolling and activating content...
+2026-01-15 01:18:27,233 - INFO - [SELENIUM] ✓ Tab 'Folletos' activado con script
+2026-01-15 01:18:29,236 - INFO - [SELENIUM] Looking for PDF links (múltiples selectors)...
+2026-01-15 01:18:29,259 - INFO - [SELENIUM] ✓ Encontrados 60 enlaces con selector: //a[contains(@onclick, 'verFolleto') or contains(@onclick, '...
+2026-01-15 01:18:29,260 - INFO - [SELENIUM] ✓ Encontrados 60 enlaces potenciales
+2026-01-15 01:18:29,260 - INFO - [SELENIUM] Múltiples enlaces encontrados, filtrando por RUT 10446...
+2026-01-15 01:18:29,278 - INFO - [SELENIUM] ✓ Enlace correcto encontrado (contiene RUT 10446)
+2026-01-15 01:18:29,293 - INFO - [SELENIUM] Usando enlace - href: javascript:void(0)...
+2026-01-15 01:18:29,293 - INFO - [SELENIUM] Usando enlace - onclick: verFolleto_H('10446','A','96767630','2024030165597')...
+2026-01-15 01:18:29,294 - INFO - [SELENIUM] Archivos existentes antes del click: 33
+2026-01-15 01:18:29,294 - INFO - [SELENIUM] Executing click...
+2026-01-15 01:18:29,308 - INFO - [DOWNLOAD POLL] Waiting for download to complete (max 60s)...
