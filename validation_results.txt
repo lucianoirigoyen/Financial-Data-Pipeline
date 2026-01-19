@@ -1,0 +1,15 @@
+Total: 54
+
+Administradora: 54/54 (100.0%)
+
+Tiempo Rescate: 52/54 (96.3%)
+  Fallos: 10727, 8949
+
+Patrimonio Serie: 47/54 (87.0%)
+  Fallos: 10141, 10225, 10607, 8074, 8076, 9095, 9699
+
+Moneda: 53/54 (98.1%)
+  Fallos: 9095
+
+Horizonte Inversión: 54/54 (100.0%)
+

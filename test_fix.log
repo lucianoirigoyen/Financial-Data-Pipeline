@@ -1,0 +1,294 @@
+/Users/lucianoleroi/Library/Python/3.9/lib/python/site-packages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020
+  warnings.warn(
+2026-01-15 12:33:50,269 - WARNING - OPENAI_API_KEY no encontrada, la generación de descripciones no funcionará
+2026-01-15 12:33:50,270 - INFO - [CACHE] Directorio de caché inicializado: /Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs
+2026-01-15 12:33:50,270 - INFO - [CACHE] Sistema de caché ya inicializado
+2026-01-15 12:33:50,337 - INFO - [STRUCTURE] Iniciando monitoreo de estructura CMF...
+2026-01-15 12:33:50,337 - INFO - [STRUCTURE] Accediendo a: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8052&tipoentidad=RGFMU
+2026-01-15 12:33:52,995 - ERROR - [STRUCTURE] Error de conexión: 404 Client Error: Not Found for url: https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:33:52,997 - INFO - [ALERT] 2026-01-15 12:33:52 | CRITICAL | Error de conexión al monitorear estructura: 404 Client Error: Not Found for url: https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:33:52,997 - ERROR - [CMF HEALTH] Status: critical ✗ - Sistema puede no funcionar
+2026-01-15 12:33:52,997 - ERROR - [CMF HEALTH] ACCIÓN REQUERIDA: Ejecutar 'python run_cmf_monitor.py' para diagnóstico completo
+2026-01-15 12:33:52,997 - ERROR - [CMF HEALTH] Errores detectados:
+2026-01-15 12:33:52,997 - ERROR - [CMF HEALTH]   - Error de conexión: 404 Client Error: Not Found for url: https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:33:53,005 - INFO -  INICIANDO PROCESAMIENTO CON SCRAPING REAL para: 8115
+2026-01-15 12:33:53,005 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:33:53,005 - INFO -  Fase 0: Verificando PDF en cache...
+2026-01-15 12:33:53,005 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:33:53,005 - INFO - [CACHE CHECK] fondo_id detectado como RUT: 8115
+2026-01-15 12:33:53,005 - INFO - [CACHE MISS] No se encontró PDF en cache para RUT 8115
+2026-01-15 12:33:53,005 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:33:53,005 - INFO -  Fase 1: Obteniendo datos de Fintual (3 CAPAS)...
+2026-01-15 12:33:53,005 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:33:53,005 - INFO - [FINTUAL CAPA 1] Buscando fondo: 8115
+2026-01-15 12:35:23,683 - INFO - [FINTUAL CAPA 1] Fondo encontrado: FONDO MUTUO BANCHILE LIQUIDEZ, RUN: 8115-9, RUT: 8115
+2026-01-15 12:35:23,683 - INFO - [FINTUAL CAPA 3] Obteniendo series del fondo ID: 1881
+2026-01-15 12:36:54,407 - INFO - [FINTUAL CAPA 3] Encontradas 10 series del fondo
+2026-01-15 12:36:54,412 - INFO -  Fecha valor cuota desde Fintual: 2024-01-24
+2026-01-15 12:36:54,412 - INFO -  Datos de Fintual obtenidos para: FONDO MUTUO BANCHILE LIQUIDEZ
+2026-01-15 12:36:54,412 - INFO -  RUN: 8115-9, RUT base: 8115
+2026-01-15 12:36:54,412 - INFO -  Series encontradas: 10
+2026-01-15 12:36:54,412 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:36:54,412 - INFO -  Fase 2: Buscando fondo en CMF usando RUT...
+2026-01-15 12:36:54,412 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:36:54,413 - INFO -  [ESTRATEGIA 1] Buscando por RUT: 8115
+2026-01-15 12:36:54,413 - INFO - [CMF] Buscando fondo con RUT: 8115 en lista completa de fondos
+2026-01-15 12:36:54,413 - INFO - Obteniendo lista completa de fondos desde CMF...
+2026-01-15 12:36:56,772 - INFO - Encontrados 1306 fondos únicos en CMF
+2026-01-15 12:36:56,773 - INFO - [CMF] ✓ Fondo encontrado: LIQUIDEZ (RUT: 8115-9)
+2026-01-15 12:36:56,773 - INFO -  Fondo encontrado en CMF: LIQUIDEZ
+2026-01-15 12:36:56,773 - INFO -  RUT CMF: 8115, RUT completo: 8115-9
+2026-01-15 12:36:56,773 - INFO - [RUN CMF] Extraído de rut_fondo: 8115-9
+2026-01-15 12:36:56,773 - INFO - [RUN CMF] Final: RUN=8115-9, RUT_BASE=8115
+2026-01-15 12:36:56,773 - INFO -  Extrayendo estado desde CMF (ANTES de descargar PDF)...
+2026-01-15 12:36:56,773 - INFO - [CMF STATUS] Scraping status from: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8115&tipoentidad=RGFMU&pestania=7
+2026-01-15 12:36:58,521 - INFO - [HTTP RETRY] Redirects detectados: 2 → https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:36:58,522 - WARNING - [HTTP RETRY] HTTP 404 en https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8115&ti, retry 1/3 en 1s
+2026-01-15 12:37:00,405 - INFO - [HTTP RETRY] Redirects detectados: 2 → https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:37:00,405 - WARNING - [HTTP RETRY] HTTP 404 en https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8115&ti, retry 2/3 en 2s
+2026-01-15 12:37:03,242 - INFO - [HTTP RETRY] Redirects detectados: 2 → https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:37:03,242 - WARNING - [HTTP RETRY] HTTP 404 para https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8115&ti - no retry
+2026-01-15 12:37:03,242 - WARNING - [CMF STATUS] HTTP None para RUT 8115
+2026-01-15 12:37:03,242 - INFO -  Estado fondo obtenido: Desconocido (sin fecha_valor_cuota)
+2026-01-15 12:37:03,242 - INFO -  ✓ Fondo procesable - Estado: Desconocido
+2026-01-15 12:37:03,242 - INFO -  MATCH EXITOSO: RUT de Fintual coincide con RUT de CMF
+2026-01-15 12:37:03,242 - INFO -  Intentando descargar PDF del folleto informativo...
+2026-01-15 12:37:03,243 - INFO - [CMF PDF SELENIUM] Iniciando descarga para RUT: 8115
+2026-01-15 12:37:03,243 - INFO - [CMF] Buscando página de entidad para RUT: 8115, pestaña: 68
+2026-01-15 12:37:04,644 - INFO - [CMF] RUT no encontrado en HTML, intentando acceso directo...
+2026-01-15 12:37:05,361 - INFO - [CMF] ✓ Acceso directo exitoso (sin row parameter)
+2026-01-15 12:37:05,362 - INFO - [CMF PDF] ✓ URL folletos: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8115&ti...
+2026-01-15 12:37:05,677 - INFO - [SELENIUM] Iniciando navegador Chrome headless...
+2026-01-15 12:37:05,677 - INFO - [SELENIUM] Using Chrome binary: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+2026-01-15 12:37:05,677 - INFO - ====== WebDriver manager ======
+2026-01-15 12:37:06,028 - INFO - Get LATEST chromedriver version for google-chrome
+2026-01-15 12:42:06,325 - INFO - Get LATEST chromedriver version for google-chrome
+2026-01-15 12:47:06,624 - INFO - Driver [/Users/lucianoleroi/.wdm/drivers/chromedriver/mac64/143.0.7499.192/chromedriver-mac-x64/chromedriver] found in cache
+2026-01-15 12:47:07,947 - INFO - [SELENIUM] ✓ Chrome started
+2026-01-15 12:47:07,947 - INFO - [SELENIUM] Navegando a: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=8115&ti...
+2026-01-15 12:47:13,635 - INFO - [SELENIUM] ✓ Page loaded: - - CMF
+2026-01-15 12:47:13,635 - INFO - [SELENIUM] Waiting for JavaScript and AJAX to load...
+2026-01-15 12:47:13,647 - INFO - [SELENIUM] ✓ Tabs element loaded
+2026-01-15 12:47:13,653 - INFO - [SELENIUM] ✓ AJAX requests completed
+2026-01-15 12:47:13,658 - INFO - [SELENIUM] ✓ Document ready state: complete
+2026-01-15 12:47:13,658 - INFO - [SELENIUM] Scrolling and activating content...
+2026-01-15 12:47:16,702 - INFO - [SELENIUM] ✓ Tab 'Folletos' activado con script
+2026-01-15 12:47:18,705 - INFO - [SELENIUM] Looking for PDF links (múltiples selectors)...
+2026-01-15 12:47:18,757 - INFO - [SELENIUM] ✓ Encontrados 547 enlaces con selector: //a[contains(@onclick, 'verFolleto') or contains(@onclick, '...
+2026-01-15 12:47:18,757 - INFO - [SELENIUM] ✓ Encontrados 547 enlaces potenciales
+2026-01-15 12:47:18,757 - INFO - [SELENIUM] Múltiples enlaces encontrados, filtrando por RUT 8115...
+2026-01-15 12:47:18,781 - INFO - [SELENIUM] ✓ Enlace correcto encontrado (contiene RUT 8115)
+2026-01-15 12:47:18,791 - INFO - [SELENIUM] Usando enlace - href: javascript:void(0)...
+2026-01-15 12:47:18,792 - INFO - [SELENIUM] Usando enlace - onclick: verFolleto_H('8115','APVDIGITAL','96767630','2024010054024')...
+2026-01-15 12:47:18,792 - INFO - [SELENIUM POST] Parámetros extraídos: runFondo=8115, serie=APVDIGITAL, rutAdmin=96767630, numDoc=2024010054024
+2026-01-15 12:47:18,792 - INFO - [SELENIUM POST] Haciendo POST a https://www.cmfchile.cl/institucional/inc/ver_folleto_fm.php...
+2026-01-15 12:47:19,953 - WARNING - [SELENIUM POST] ❌ POST falló: status=200, response=ERROR
+2026-01-15 12:47:19,953 - INFO - [SELENIUM] POST directo no funcionó, intentando click tradicional...
+2026-01-15 12:47:19,953 - INFO - [SELENIUM] Archivos existentes antes del click: 30
+2026-01-15 12:47:19,953 - INFO - [SELENIUM] Executing click...
+2026-01-15 12:47:19,967 - INFO - [DOWNLOAD POLL] Waiting for download to complete (max 60s)...
+2026-01-15 12:48:20,128 - ERROR - [DOWNLOAD POLL] Timeout after 60s
+2026-01-15 12:48:20,129 - WARNING - [SELENIUM] ❌ Download failed or timeout
+2026-01-15 12:48:20,298 - INFO - [SELENIUM] Navegador cerrado
+2026-01-15 12:48:20,300 - WARNING - [CMF PDF] ❌ No se pudo descargar PDF
+2026-01-15 12:48:20,300 - WARNING -  PDF no disponible - Continuando con datos CMF disponibles
+2026-01-15 12:48:20,301 - INFO -  Fase 3: Generando descripción con IA...
+2026-01-15 12:48:20,301 - INFO -  Fase 5: Generando archivo Excel avanzado...
+2026-01-15 12:48:20,301 - INFO - [EXCEL] Generando archivo: fondo_8115_UNICA_FONDO_MUTUO_BANCHILE_LIQUIDEZ.xlsx
+2026-01-15 12:48:20,301 - INFO - [EXCEL] RUT=8115, Serie=UNICA, Nombre=FONDO MUTUO BANCHILE LIQUIDEZ
+2026-01-15 12:48:20,530 - INFO -  Archivo Excel generado: /Users/lucianoleroi/Desktop/Fran/sprint/outputs/excel/fondo_8115_UNICA_FONDO_MUTUO_BANCHILE_LIQUIDEZ.xlsx
+2026-01-15 12:48:20,530 - INFO - ✓ Validación exitosa: Archivo Excel existe y tiene 6010 bytes
+2026-01-15 12:48:20,531 - INFO - ============================================================
+2026-01-15 12:48:20,531 - INFO - [CACHE] ESTADÍSTICAS DE CACHÉ DE PDFs
+2026-01-15 12:48:20,531 - INFO - ============================================================
+2026-01-15 12:48:20,531 - INFO - [CACHE] Cache Hits:        0
+2026-01-15 12:48:20,531 - INFO - [CACHE] Cache Misses:      1
+2026-01-15 12:48:20,531 - INFO - [CACHE] Nuevas Descargas:  1
+2026-01-15 12:48:20,531 - INFO - [CACHE] Total Consultas:   1
+2026-01-15 12:48:20,531 - INFO - [CACHE] Tasa de Aciertos:  0.0%
+2026-01-15 12:48:20,531 - INFO - ============================================================
+2026-01-15 12:48:20,531 - INFO - [CACHE] PDFs en caché:     0
+2026-01-15 12:48:20,531 - INFO - [CACHE] Tamaño total:      0.00 MB
+2026-01-15 12:48:20,531 - INFO - ============================================================
+2026-01-15 12:48:20,531 - INFO -  INICIANDO PROCESAMIENTO CON SCRAPING REAL para: 10579
+2026-01-15 12:48:20,532 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:48:20,532 - INFO -  Fase 0: Verificando PDF en cache...
+2026-01-15 12:48:20,532 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:48:20,532 - INFO - [CACHE CHECK] fondo_id detectado como RUT: 10579
+2026-01-15 12:48:20,532 - INFO - [CACHE MISS] No se encontró PDF en cache para RUT 10579
+2026-01-15 12:48:20,532 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:48:20,532 - INFO -  Fase 1: Obteniendo datos de Fintual (3 CAPAS)...
+2026-01-15 12:48:20,532 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:48:20,532 - INFO - [FINTUAL CAPA 1] Buscando fondo: 10579
+2026-01-15 12:49:51,404 - WARNING - Fondo '10579' no encontrado en Fintual
+2026-01-15 12:49:51,406 - ERROR -  No se obtuvieron datos de Fintual - No hay datos reales disponibles
+2026-01-15 12:49:51,406 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:49:51,406 - INFO -  Fase 2: Buscando fondo en CMF usando RUT...
+2026-01-15 12:49:51,407 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:49:51,407 - INFO -  [ESTRATEGIA 1] Buscando por RUT: 10579
+2026-01-15 12:49:51,407 - INFO - [CMF] Buscando fondo con RUT: 10579 en lista completa de fondos
+2026-01-15 12:49:51,407 - INFO - Obteniendo lista completa de fondos desde CMF...
+2026-01-15 12:49:53,346 - INFO - Encontrados 1306 fondos únicos en CMF
+2026-01-15 12:49:53,347 - INFO - [CMF] ✓ Fondo encontrado: FM BCI MACH MOD (RUT: 10579-1)
+2026-01-15 12:49:53,347 - INFO -  Fondo encontrado en CMF: FM BCI MACH MOD
+2026-01-15 12:49:53,347 - INFO -  RUT CMF: 10579, RUT completo: 10579-1
+2026-01-15 12:49:53,347 - INFO - [RUN CMF] Extraído de rut_fondo: 10579-1
+2026-01-15 12:49:53,347 - INFO - [RUN CMF] Final: RUN=10579-1, RUT_BASE=10579
+2026-01-15 12:49:53,347 - INFO -  Error de Fintual eliminado - Datos CMF válidos obtenidos
+2026-01-15 12:49:53,347 - INFO -  Extrayendo estado desde CMF (ANTES de descargar PDF)...
+2026-01-15 12:49:53,348 - INFO - [CMF STATUS] Scraping status from: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10579&tipoentidad=RGFMU&pestania=7
+2026-01-15 12:49:54,412 - INFO - [HTTP RETRY] Redirects detectados: 2 → https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:49:54,412 - WARNING - [HTTP RETRY] HTTP 404 en https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10579&t, retry 1/3 en 1s
+2026-01-15 12:49:56,271 - INFO - [HTTP RETRY] Redirects detectados: 2 → https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:49:56,271 - WARNING - [HTTP RETRY] HTTP 404 en https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10579&t, retry 2/3 en 2s
+2026-01-15 12:49:59,246 - INFO - [HTTP RETRY] Redirects detectados: 2 → https://www.cmfchile.cl/PAGE_NOT_FOUND
+2026-01-15 12:49:59,246 - WARNING - [HTTP RETRY] HTTP 404 para https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10579&t - no retry
+2026-01-15 12:49:59,247 - WARNING - [CMF STATUS] HTTP None para RUT 10579
+2026-01-15 12:49:59,247 - INFO -  Estado fondo obtenido: Desconocido (sin fecha_valor_cuota)
+2026-01-15 12:49:59,247 - INFO -  ✓ Fondo procesable - Estado: Desconocido
+2026-01-15 12:49:59,247 - INFO -  MATCH EXITOSO: RUT de Fintual coincide con RUT de CMF
+2026-01-15 12:49:59,247 - INFO -  Intentando descargar PDF del folleto informativo...
+2026-01-15 12:49:59,247 - INFO - [CMF PDF SELENIUM] Iniciando descarga para RUT: 10579
+2026-01-15 12:49:59,248 - INFO - [CMF] Buscando página de entidad para RUT: 10579, pestaña: 68
+2026-01-15 12:50:00,799 - INFO - [CMF] ✓ URL encontrada con row ID: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10579&tipoentidad=RGFMU&vig...
+2026-01-15 12:50:00,799 - INFO - [CMF PDF] ✓ URL folletos: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10579&t...
+2026-01-15 12:50:00,799 - INFO - [SELENIUM] Iniciando navegador Chrome headless...
+2026-01-15 12:50:00,799 - INFO - [SELENIUM] Using Chrome binary: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+2026-01-15 12:50:00,799 - INFO - ====== WebDriver manager ======
+2026-01-15 12:50:01,229 - INFO - Get LATEST chromedriver version for google-chrome
+2026-01-15 12:55:02,388 - INFO - Get LATEST chromedriver version for google-chrome
+2026-01-15 12:55:02,793 - INFO - Driver [/Users/lucianoleroi/.wdm/drivers/chromedriver/mac64/143.0.7499.192/chromedriver-mac-x64/chromedriver] found in cache
+2026-01-15 12:55:04,142 - INFO - [SELENIUM] ✓ Chrome started
+2026-01-15 12:55:04,142 - INFO - [SELENIUM] Navegando a: https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=10579&t...
+2026-01-15 12:55:11,156 - INFO - [SELENIUM] ✓ Page loaded: FONDO MUTUO BCI MACH MODERADO - Folleto Informativo - CMF
+2026-01-15 12:55:11,156 - INFO - [SELENIUM] Waiting for JavaScript and AJAX to load...
+2026-01-15 12:55:11,168 - INFO - [SELENIUM] ✓ Tabs element loaded
+2026-01-15 12:55:11,174 - INFO - [SELENIUM] ✓ AJAX requests completed
+2026-01-15 12:55:11,179 - INFO - [SELENIUM] ✓ Document ready state: complete
+2026-01-15 12:55:11,180 - INFO - [SELENIUM] Scrolling and activating content...
+2026-01-15 12:55:16,043 - INFO - [SELENIUM] ✓ Tab 'Folletos' activado con script
+2026-01-15 12:55:18,050 - INFO - [SELENIUM] Looking for PDF links (múltiples selectors)...
+2026-01-15 12:55:18,067 - INFO - [SELENIUM] ✓ Encontrados 18 enlaces con selector: //a[contains(@onclick, 'verFolleto') or contains(@onclick, '...
+2026-01-15 12:55:18,067 - INFO - [SELENIUM] ✓ Encontrados 18 enlaces potenciales
+2026-01-15 12:55:18,067 - INFO - [SELENIUM] Múltiples enlaces encontrados, filtrando por RUT 10579...
+2026-01-15 12:55:18,082 - INFO - [SELENIUM] ✓ Enlace correcto encontrado (contiene RUT 10579)
+2026-01-15 12:55:18,092 - INFO - [SELENIUM] Usando enlace - href: javascript:void(0)...
+2026-01-15 12:55:18,092 - INFO - [SELENIUM] Usando enlace - onclick: verFolleto('10579','BCI','96530900')...
+2026-01-15 12:55:18,092 - INFO - [SELENIUM POST] Parámetros extraídos: runFondo=10579, serie=BCI, rutAdmin=96530900, numDoc=None
+2026-01-15 12:55:18,092 - INFO - [SELENIUM POST] Haciendo POST a https://www.cmfchile.cl/institucional/inc/ver_folleto_fm.php...
+2026-01-15 12:55:19,590 - INFO - [SELENIUM POST] ✓ URL del PDF obtenida: /sitio/aplic/serdoc/ver_sgd.php?s567=1a9d81cdc5a6c14d167f30db4f3a5a41VFdwQmVVNVVSWGxOUkd0M1RrUkJlazV...
+2026-01-15 12:55:19,591 - WARNING - [SELENIUM POST] ❌ URL no válida: /sitio/aplic/serdoc/ver_sgd.php?s567=1a9d81cdc5a6c14d167f30db4f3a5a41VFdwQmVVNVVSWGxOUkd0M1RrUkJlazVSUFQwPQ==&secuencia=-1&t=1768478119
+2026-01-15 12:55:19,591 - INFO - [SELENIUM] POST directo no funcionó, intentando click tradicional...
+2026-01-15 12:55:19,591 - INFO - [SELENIUM] Archivos existentes antes del click: 30
+2026-01-15 12:55:19,591 - INFO - [SELENIUM] Executing click...
+2026-01-15 12:55:19,605 - INFO - [DOWNLOAD POLL] Waiting for download to complete (max 60s)...
+2026-01-15 12:55:24,147 - INFO - [DOWNLOAD POLL] ✅ PDF downloaded: archivo.pdf (111.33 KB)
+2026-01-15 12:55:24,148 - INFO - [SELENIUM] PDF movido a caché: /Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs/10579_UNICA.pdf
+2026-01-15 12:55:24,149 - ERROR - [CACHE] Error guardando en caché: '/Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs/10579_UNICA.pdf' and '/Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs/10579_UNICA.pdf' are the same file
+2026-01-15 12:55:24,149 - INFO - [SELENIUM] ✅ PDF downloaded: /Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs/10579_UNICA.pdf
+2026-01-15 12:55:24,313 - INFO - [SELENIUM] Navegador cerrado
+2026-01-15 12:55:24,315 - INFO - [CMF PDF] ✅ PDF descargado exitosamente
+2026-01-15 12:55:24,315 - ERROR - [CACHE] Error guardando en caché: '/Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs/10579_UNICA.pdf' and '/Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs/10579_UNICA.pdf' are the same file
+2026-01-15 12:55:24,316 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:55:24,316 - INFO -  Fase 2.5: Extrayendo datos del PDF...
+2026-01-15 12:55:24,316 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:55:24,316 - INFO - [PDF EXTENDED] Extrayendo datos extendidos de: /Users/lucianoleroi/Desktop/Fran/sprint/data/pdfs/10579_UNICA.pdf
+2026-01-15 12:55:24,317 - INFO - [PDF RUT] Extraído del filename: RUT=10579, Serie=UNICA
+2026-01-15 12:55:24,785 - WARNING - Cannot set gray non-stroke color because /'Pabc101' is an invalid float value
+2026-01-15 12:55:24,787 - WARNING - Cannot set gray non-stroke color because /'Pabc106' is an invalid float value
+2026-01-15 12:55:24,789 - WARNING - Cannot set gray non-stroke color because /'Pabc111' is an invalid float value
+2026-01-15 12:55:24,791 - WARNING - Cannot set gray non-stroke color because /'Pabc116' is an invalid float value
+2026-01-15 12:55:24,792 - WARNING - Cannot set gray non-stroke color because /'Pabc121' is an invalid float value
+2026-01-15 12:55:24,794 - WARNING - Cannot set gray non-stroke color because /'Pabc126' is an invalid float value
+2026-01-15 12:55:24,795 - WARNING - Cannot set gray non-stroke color because /'Pabc131' is an invalid float value
+2026-01-15 12:55:24,796 - WARNING - Cannot set gray non-stroke color because /'Pabc136' is an invalid float value
+2026-01-15 12:55:24,798 - WARNING - Cannot set gray non-stroke color because /'Pabc141' is an invalid float value
+2026-01-15 12:55:24,799 - WARNING - Cannot set gray non-stroke color because /'Pabc146' is an invalid float value
+2026-01-15 12:55:24,801 - WARNING - Cannot set gray non-stroke color because /'Pabc151' is an invalid float value
+2026-01-15 12:55:24,803 - WARNING - Cannot set gray non-stroke color because /'Pabc156' is an invalid float value
+2026-01-15 12:55:25,830 - INFO - [PDF EXTRACTION] ✅ pdfplumber exitoso: 12807 chars
+2026-01-15 12:55:25,831 - INFO - [RUT] ✅ Extraído del contenido (tabular): 10579
+2026-01-15 12:55:25,831 - INFO - [PDF] === DETECTANDO CORRUPCIÓN OCR ===
+2026-01-15 12:55:25,831 - INFO - [PDF] ✅ Texto limpio - No requiere normalización
+2026-01-15 12:55:25,831 - INFO - [PDF] === INICIANDO SEGMENTACIÓN SEMÁNTICA ===
+2026-01-15 12:55:26,267 - WARNING - Cannot set gray non-stroke color because /'Pabc101' is an invalid float value
+2026-01-15 12:55:26,269 - WARNING - Cannot set gray non-stroke color because /'Pabc106' is an invalid float value
+2026-01-15 12:55:26,270 - WARNING - Cannot set gray non-stroke color because /'Pabc111' is an invalid float value
+2026-01-15 12:55:26,271 - WARNING - Cannot set gray non-stroke color because /'Pabc116' is an invalid float value
+2026-01-15 12:55:26,272 - WARNING - Cannot set gray non-stroke color because /'Pabc121' is an invalid float value
+2026-01-15 12:55:26,273 - WARNING - Cannot set gray non-stroke color because /'Pabc126' is an invalid float value
+2026-01-15 12:55:26,274 - WARNING - Cannot set gray non-stroke color because /'Pabc131' is an invalid float value
+2026-01-15 12:55:26,275 - WARNING - Cannot set gray non-stroke color because /'Pabc136' is an invalid float value
+2026-01-15 12:55:26,276 - WARNING - Cannot set gray non-stroke color because /'Pabc141' is an invalid float value
+2026-01-15 12:55:26,277 - WARNING - Cannot set gray non-stroke color because /'Pabc146' is an invalid float value
+2026-01-15 12:55:26,279 - WARNING - Cannot set gray non-stroke color because /'Pabc151' is an invalid float value
+2026-01-15 12:55:26,280 - WARNING - Cannot set gray non-stroke color because /'Pabc156' is an invalid float value
+2026-01-15 12:55:27,395 - INFO - [SEGMENTACIÓN] Extraídas 12 tablas del PDF
+2026-01-15 12:55:27,395 - INFO - [SEGMENTACIÓN] INFORMACION_GENERAL: 243 caracteres
+2026-01-15 12:55:27,395 - INFO - [SEGMENTACIÓN] CARACTERISTICAS: 1808 caracteres
+2026-01-15 12:55:27,395 - INFO - [SEGMENTACIÓN] PERFIL_INVERSOR: 986 caracteres
+2026-01-15 12:55:27,395 - INFO - [SEGMENTACIÓN] TAC: 312 caracteres
+2026-01-15 12:55:27,395 - INFO - [SEGMENTACIÓN] RESCATES: 2012 caracteres
+2026-01-15 12:55:27,395 - INFO - [SEGMENTACIÓN] RENTABILIDADES: 4196 caracteres
+2026-01-15 12:55:27,395 - INFO - [PDF] === SEGMENTACIÓN COMPLETADA ===
+2026-01-15 12:55:27,396 - INFO - [PDF] Serie extraída del contenido (direct): BCI
+2026-01-15 12:55:27,398 - INFO - [ADMIN V3] ✅ Extraído (tabular): BCI ASSET MANAGEMENT SIN MONTO MÍNIMO. ADMINISTRADORA GENERAL DE FONDOS S.A.
+2026-01-15 12:55:27,402 - INFO - [PDF] Moneda encontrada (tabular): CLP
+2026-01-15 12:55:27,405 - INFO - [TIEMPO RESCATE V3] ✅ Extraído (hasta_dias): 10 días corridos
+2026-01-15 12:55:27,405 - INFO - [TAC SERIE] ✅ Extraído (tac_serie_direct): 0.0000 (0.00%)
+2026-01-15 12:55:27,406 - INFO - [TAC INDUSTRIA] ✅ Extraído (tac_industria_inline): 0.0135 (1.35%)
+2026-01-15 12:55:27,406 - INFO - [PDF EXTENDED] Tipo de fondo: Balanceado
+2026-01-15 12:55:27,407 - INFO - [PDF EXTENDED] Perfil riesgo (keywords): Medio
+2026-01-15 12:55:27,423 - WARNING - [TOLER RIESGO] NO encontrado
+2026-01-15 12:55:27,423 - INFO - [HORIZONTE V3] ✅ Clasificado: Largo Plazo (keyword: largo)
+2026-01-15 12:55:27,424 - INFO - [PDF EXTENDED] Comisión admin: 0.0000 (0.0%)
+2026-01-15 12:55:27,424 - INFO - [PDF EXTENDED] Fondo rescatable (patrón: \brescatable\b)
+2026-01-15 12:55:27,432 - INFO - [INV MIN] Detectado: Sin inversión mínima
+2026-01-15 12:55:27,436 - INFO - [PATRIMONIO SERIE] ✅ Extraído (tabular): CLP 1,088,357
+2026-01-15 12:55:27,438 - INFO - [PATRI FONDO] Field absent dans PDF - Utilisation Patrimonio Serie comme proxy
+2026-01-15 12:55:27,460 - INFO - [PDF] Composición extraída exitosamente: 15 activos (suma: 393.08%)
+2026-01-15 12:55:27,469 - INFO - [PDF EXTENDED] Campos extraídos: 15/20 (75%) - Confianza: high
+2026-01-15 12:55:27,469 - INFO -  Datos extraídos del PDF: Tipo=Balanceado, Riesgo=Medio, Activos=15
+2026-01-15 12:55:27,469 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:55:27,469 - INFO -  Fase 2.6: Validando consistencia de datos extraídos...
+2026-01-15 12:55:27,469 - INFO - ════════════════════════════════════════════════════════════
+2026-01-15 12:55:27,470 - WARNING - [VALIDACIÓN] Campo crítico 'Tolerancia al Riesgo' no extraído - Regex no encontró match
+2026-01-15 12:55:27,470 - WARNING - [VALIDACIÓN] Composición portafolio no suma 100% - Datos incompletos
+2026-01-15 12:55:27,470 - WARNING - [VALIDACIÓN] ⚠️  2 warnings detectados
+2026-01-15 12:55:27,470 - WARNING - [VALIDACIÓN] Total issues: 2 (0 críticos, 2 warnings)
+2026-01-15 12:55:27,470 - WARNING -  2 validaciones fallidas - Revisar datos
+2026-01-15 12:55:27,470 - INFO -  Fase 3: Generando descripción con IA...
+2026-01-15 12:55:27,470 - INFO -  Fase 5: Generando archivo Excel avanzado...
+2026-01-15 12:55:27,470 - WARNING - [EXCEL] Composición no suma 100%: 393.08%
+2026-01-15 12:55:27,470 - INFO - [EXCEL] Generando archivo: fondo_10579_BCI_10579.xlsx
+2026-01-15 12:55:27,470 - INFO - [EXCEL] RUT=10579, Serie=BCI, Nombre=10579
+2026-01-15 12:55:27,495 - INFO -  Archivo Excel generado: /Users/lucianoleroi/Desktop/Fran/sprint/outputs/excel/fondo_10579_BCI_10579.xlsx
+2026-01-15 12:55:27,495 - INFO - ✓ Validación exitosa: Archivo Excel existe y tiene 6543 bytes
+2026-01-15 12:55:27,495 - INFO - ============================================================
+2026-01-15 12:55:27,495 - INFO - [CACHE] ESTADÍSTICAS DE CACHÉ DE PDFs
+2026-01-15 12:55:27,495 - INFO - ============================================================
+2026-01-15 12:55:27,496 - INFO - [CACHE] Cache Hits:        0
+2026-01-15 12:55:27,496 - INFO - [CACHE] Cache Misses:      2
+2026-01-15 12:55:27,496 - INFO - [CACHE] Nuevas Descargas:  2
+2026-01-15 12:55:27,496 - INFO - [CACHE] Total Consultas:   2
+2026-01-15 12:55:27,496 - INFO - [CACHE] Tasa de Aciertos:  0.0%
+2026-01-15 12:55:27,496 - INFO - ============================================================
+2026-01-15 12:55:27,496 - INFO - [CACHE] PDFs en caché:     0
+2026-01-15 12:55:27,496 - INFO - [CACHE] Tamaño total:      0.00 MB
+2026-01-15 12:55:27,497 - INFO - ============================================================
+
+=== Procesando RUT 8115 ===
+Nombre CMF: LIQUIDEZ
+PDF disponible: False
+Administradora: None
+Horizonte: None
+Tiempo rescate: None
+==================================================
+
+=== Procesando RUT 10579 ===
+Nombre CMF: FM BCI MACH MOD
+PDF disponible: None
+Administradora: BCI ASSET MANAGEMENT SIN MONTO MÍNIMO. ADMINISTRADORA GENERAL DE FONDOS S.A.
+Horizonte: Largo Plazo
+Tiempo rescate: 10 días corridos
+==================================================

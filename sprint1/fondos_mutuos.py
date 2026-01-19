@@ -896,26 +896,111 @@ class FondosMutuosProcessor:
                     logger.info(f"[SELENIUM] Usando enlace - href: {pdf_url[:60]}...")
                     logger.info(f"[SELENIUM] Usando enlace - onclick: {onclick_attr[:60]}...")
 
-                    # FIX CRITICO: Eliminar PDF anterior del mismo RUT si existe
-                    # Esto evita conflictos y asegura que siempre tenemos la versión más reciente
-                    expected_final_name = f"folleto_{rut}.pdf"
-                    expected_final_path = os.path.join(download_dir, expected_final_name)
-                    if os.path.exists(expected_final_path):
-                        logger.warning(f"[SELENIUM] Eliminando PDF anterior: {expected_final_name}")
+                    # =====================================================================
+                    # FIX CRITICO: Extraer parámetros del onclick y hacer POST directo
+                    # La función verFolleto_H hace POST a ver_folleto_fm.php y retorna URL del PDF
+                    # Parámetros: verFolleto_H('runFondo','serie','rutAdmin','numeroDocumento')
+                    # Ejemplo: verFolleto_H('8115','APVDIGITAL','96767630','2024010054024')
+                    # =====================================================================
+                    pdf_path = None
+
+                    # Extraer parámetros de verFolleto o verFolleto_H
+                    folleto_match = re.search(
+                        r"verFolleto(?:_H)?\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'(?:\s*,\s*'([^']*)')?\s*\)",
+                        onclick_attr
+                    )
+
+                    if folleto_match:
+                        run_fondo = folleto_match.group(1)  # Este es el RUT del fondo (ej: '8115')
+                        serie_param = folleto_match.group(2)  # Serie (ej: 'APVDIGITAL')
+                        rut_admin = folleto_match.group(3)  # RUT del administrador (ej: '96767630')
+                        numero_doc = folleto_match.group(4) if folleto_match.lastindex >= 4 else None
+
+                        logger.info(f"[SELENIUM POST] Parámetros extraídos: runFondo={run_fondo}, serie={serie_param}, rutAdmin={rut_admin}, numDoc={numero_doc}")
+
+                        # Verificar que el runFondo coincide con nuestro RUT buscado
+                        if run_fondo != rut:
+                            logger.warning(f"[SELENIUM POST] ⚠️ runFondo ({run_fondo}) no coincide con RUT buscado ({rut})")
+
+                        # Hacer POST directo a ver_folleto_fm.php
+                        post_url = "https://www.cmfchile.cl/institucional/inc/ver_folleto_fm.php"
+                        post_data = {
+                            'runFondo': run_fondo,
+                            'serie': serie_param,
+                            'rutAdmin': rut_admin
+                        }
+                        if numero_doc:
+                            post_data['numeroDocumento'] = numero_doc
+
                         try:
-                            os.remove(expected_final_path)
+                            import requests as req
+
+                            headers = {
+                                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+                                'Accept': '*/*',
+                                'Accept-Language': 'es-ES,es;q=0.9',
+                                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                                'Origin': 'https://www.cmfchile.cl',
+                                'Referer': page_url
+                            }
+
+                            logger.info(f"[SELENIUM POST] Haciendo POST a {post_url}...")
+                            resp = req.post(post_url, data=post_data, headers=headers, timeout=30)
+
+                            if resp.status_code == 200 and resp.text and resp.text.strip() != 'ERROR':
+                                pdf_direct_url = resp.text.strip()
+                                logger.info(f"[SELENIUM POST] ✓ URL del PDF obtenida: {pdf_direct_url[:100]}...")
+
+                                # Convertir URL relativa a absoluta si es necesario
+                                if pdf_direct_url.startswith('/'):
+                                    pdf_direct_url = f"https://www.cmfchile.cl{pdf_direct_url}"
+                                    logger.info(f"[SELENIUM POST] URL convertida a absoluta: {pdf_direct_url[:100]}...")
+
+                                # Descargar el PDF directamente
+                                if pdf_direct_url.startswith('http'):
+                                    pdf_response = req.get(pdf_direct_url, headers=headers, timeout=60)
+
+                                    if pdf_response.status_code == 200 and len(pdf_response.content) > 10000:
+                                        # Guardar PDF en temp con el RUT correcto (run_fondo)
+                                        temp_pdf_path = os.path.join(download_dir, f"folleto_{run_fondo}.pdf")
+                                        with open(temp_pdf_path, 'wb') as f:
+                                            f.write(pdf_response.content)
+
+                                        logger.info(f"[SELENIUM POST] ✓ PDF descargado: {len(pdf_response.content)} bytes para RUT {run_fondo}")
+                                        pdf_path = temp_pdf_path
+                                    else:
+                                        logger.warning(f"[SELENIUM POST] ❌ PDF response inválido: status={pdf_response.status_code}, size={len(pdf_response.content)}")
+                                else:
+                                    logger.warning(f"[SELENIUM POST] ❌ URL no válida: {pdf_direct_url}")
+                            else:
+                                logger.warning(f"[SELENIUM POST] ❌ POST falló: status={resp.status_code}, response={resp.text[:100] if resp.text else 'empty'}")
+
                         except Exception as e:
-                            logger.error(f"[SELENIUM] No se pudo eliminar PDF anterior: {e}")
+                            logger.error(f"[SELENIUM POST] Error en POST directo: {e}")
 
-                    files_before_download = set(os.listdir(download_dir))
-                    logger.info(f"[SELENIUM] Archivos existentes antes del click: {len(files_before_download)}")
+                    # FALLBACK: Si POST directo falló, intentar click tradicional
+                    if not pdf_path:
+                        logger.info(f"[SELENIUM] POST directo no funcionó, intentando click tradicional...")
 
-                    # Click triggers AJAX POST and window.open(pdf_url)
-                    logger.info(f"[SELENIUM] Executing click...")
-                    driver.execute_script("arguments[0].click();", first_link)
+                        # Eliminar PDF anterior del mismo RUT si existe
+                        expected_final_name = f"folleto_{rut}.pdf"
+                        expected_final_path = os.path.join(download_dir, expected_final_name)
+                        if os.path.exists(expected_final_path):
+                            logger.warning(f"[SELENIUM] Eliminando PDF anterior: {expected_final_name}")
+                            try:
+                                os.remove(expected_final_path)
+                            except Exception as e:
+                                logger.error(f"[SELENIUM] No se pudo eliminar PDF anterior: {e}")
 
-                    # Wait for download with polling - PASAR existing_files para evitar detectar PDFs viejos
-                    pdf_path = _wait_for_download_complete(download_dir, timeout=60, existing_files=files_before_download)
+                        files_before_download = set(os.listdir(download_dir))
+                        logger.info(f"[SELENIUM] Archivos existentes antes del click: {len(files_before_download)}")
+
+                        # Click triggers AJAX POST and window.open(pdf_url)
+                        logger.info(f"[SELENIUM] Executing click...")
+                        driver.execute_script("arguments[0].click();", first_link)
+
+                        # Wait for download with polling
+                        pdf_path = _wait_for_download_complete(download_dir, timeout=60, existing_files=files_before_download)
 
                     if pdf_path:
                         latest_file = pdf_path
@@ -1456,33 +1541,71 @@ class FondosMutuosProcessor:
         """
         Extrae Patrimonio de la SERIE (específico, NO total del fondo).
 
-        ACTUALIZADO: Soporta formato TABULAR (columnas separadas) y inline.
+        ACTUALIZADO: Soporta formato TABULAR (columnas separadas), inline, y Scotia.
 
         Args:
             full_text: Texto completo del PDF
 
         Returns:
-            Dict con {patrimonio: float, moneda: str} o None
+            Dict con {valor: float, moneda: str} o None
         """
-        # PATRÓN 1: TABULAR (NUEVO - PRIORIDAD)
-        # Busca tabla: "Patrimonio Serie  Monto Mínimo\nCLP  $5.369.485.891  NA"
-        tabular_pattern = r'Patrimonio\s+Serie.*?\n.*?(CLP|USD|UF)\s+\$?([\d\.]+)'
-        match = re.search(tabular_pattern, full_text, re.IGNORECASE | re.DOTALL)
+        # PRE-PROCESO: Limpiar texto duplicado (formato Scotia)
+        full_text = self._clean_duplicated_text(full_text)
 
+        # PATRÓN 0: FORMATO SCOTIA DIRECTO "Patrimonio Serie:$76.439.931"
+        scotia_pattern = r'Patrimonio\s+Serie\s*:\s*\$?([\d\.,]+)'
+        match = re.search(scotia_pattern, full_text, re.IGNORECASE)
         if match:
             try:
-                moneda = match.group(1).upper()
-                monto_str = match.group(2).replace('.', '').replace(',', '')
+                monto_str = match.group(1).replace('.', '').replace(',', '')
                 monto = float(monto_str)
+                if monto >= 100:
+                    logger.info(f"[PATRIMONIO SERIE] ✅ Extraído (Scotia): CLP {monto:,.0f}")
+                    return {'valor': monto, 'moneda': 'CLP'}
+            except ValueError:
+                pass
 
-                # VALIDACIÓN: No confundir con porcentajes
-                if monto < 100:
-                    logger.debug(f"[PATRIMONIO SERIE] ⏭️ Valor muy bajo (probablemente %): {monto}")
-                else:
+        # PATRÓN 1: TABULAR (NUEVO - PRIORIDAD)
+        # Busca tabla: "Patrimonio Serie  Monto Mínimo\nCLP  $5.369.485.891  NA"
+        # Soporta: CLP, USD, UF, EUR, Pesos, Dólar(es), "Dólar US $"
+        tabular_patterns = [
+            r'Patrimonio\s+Serie.*?\n.*?(CLP|USD|UF|EUR)\s+\$?([\d\.,]+)',
+            r'Patrimonio\s+Serie.*?\n.*?(Pesos|D[oó]lar(?:es)?)\s+(?:US\s*)?\$?([\d\.,]+)',
+            # Patrón sin moneda explícita - captura después de RUN
+            r'\d{4,6}\s+(Pesos|D[oó]lar(?:es)?)\s+(?:US\s*)?\$\s*([\d\.,]+)',
+            r'\d{4,6}\s+(CLP|USD|UF)\s+\$?([\d\.,]+)',
+        ]
+
+        for tabular_pattern in tabular_patterns:
+            match = re.search(tabular_pattern, full_text, re.IGNORECASE | re.DOTALL)
+            if match:
+                try:
+                    moneda_raw = match.group(1).upper()
+                    # Normalizar moneda
+                    if 'PESO' in moneda_raw or moneda_raw == 'CLP':
+                        moneda = 'CLP'
+                    elif 'DOLAR' in moneda_raw or 'DÓLAR' in moneda_raw or moneda_raw == 'USD':
+                        moneda = 'USD'
+                    elif moneda_raw == 'UF':
+                        moneda = 'UF'
+                    elif moneda_raw == 'EUR':
+                        moneda = 'EUR'
+                    else:
+                        moneda = 'CLP'  # Default
+
+                    monto_str = match.group(2).replace('.', '').replace(',', '')
+                    monto = float(monto_str)
+
+                    # VALIDACIÓN: No confundir con porcentajes
+                    if monto < 100:
+                        logger.debug(f"[PATRIMONIO SERIE] ⏭️ Valor muy bajo (probablemente %): {monto}")
+                        continue
+
                     logger.info(f"[PATRIMONIO SERIE] ✅ Extraído (tabular): {moneda} {monto:,.0f}")
-                    return {'patrimonio': monto, 'moneda': moneda}
-            except ValueError as e:
-                logger.debug(f"[PATRIMONIO SERIE] Error parseando tabular: {e}")
+                    return {'valor': monto, 'moneda': moneda}
+                except ValueError as e:
+                    logger.debug(f"[PATRIMONIO SERIE] Error parseando tabular: {e}")
+                    continue
 
         # PATRÓN 2: INLINE (FALLBACK - Código original)
         lineas = full_text.split('\n')
@@ -1502,7 +1625,7 @@ class FondosMutuosProcessor:
                             continue
 
                         logger.info(f"[PATRIMONIO SERIE] ✅ Extraído (inline): {moneda} {monto:,.0f}")
-                        return {'patrimonio': monto, 'moneda': moneda}
+                        return {'valor': monto, 'moneda': moneda}
                     except ValueError as e:
                         logger.debug(f"[PATRIMONIO SERIE] Error parseando inline: {e}")
 
@@ -1882,6 +2005,290 @@ class FondosMutuosProcessor:
 
         return value
 
+    def _clean_duplicated_text(self, text: str) -> str:
+        """
+        Limpia texto con caracteres duplicados (formato Scotia).
+        Ejemplo: 'AAAAddddmmmmiiiinnnn' -> 'Admin'
+
+        Detecta patrones donde cada carácter se repite 4 veces.
+        """
+        if not text:
+            return text
+
+        # Detectar si tiene patrón de duplicación (4 caracteres iguales seguidos)
+        has_duplication = bool(re.search(r'(.)\1{3}', text))
+        if not has_duplication:
+            return text
+
+        cleaned = []
+        i = 0
+        while i < len(text):
+            # Si encontramos 4 caracteres iguales, tomar solo 1
+            if i + 3 < len(text) and text[i] == text[i+1] == text[i+2] == text[i+3]:
+                cleaned.append(text[i])
+                i += 4
+            else:
+                cleaned.append(text[i])
+                i += 1
+
+        return ''.join(cleaned)
+
+    def _extract_administradora_v3(self, full_text: str, sections: Dict) -> Optional[str]:
+        """
+        PHASE 2.1 IMPROVED - Extracción de Administradora con soporte para:
+        1. Formato tabular (77% de casos) - header "Administradora RUN Moneda"
+        2. Nombres fragmentados en 2-3 líneas
+        3. Formato con dos puntos (11%)
+        4. Formato sin dos puntos (12%)
+        5. Formato Scotia (texto duplicado x4)
+
+        Args:
+            full_text: Texto completo del PDF
+            sections: Secciones segmentadas del PDF
+
+        Returns:
+            Nombre de la administradora validado, o None si no se encuentra
+        """
+        # ================================================================
+        # PRE-PROCESO: Limpiar texto duplicado (formato Scotia)
+        # ================================================================
+        full_text_clean = self._clean_duplicated_text(full_text)
+        lines = full_text_clean.split('\n')
+
+        # ================================================================
+        # ESTRATEGIA 0: Formato Scotia directo "Administradora:NombreS.A."
+        # Después de limpiar duplicados, buscar patrón con ":"
+        # ================================================================
+        for line in lines[:20]:
+            match = re.search(r'Administradora\s*:\s*([A-Za-zÁÉÍÓÚÑáéíóúñ\s]+(?:S\.A\.|AGF))', line, re.IGNORECASE)
+            if match:
+                nombre = match.group(1).strip()
+                if len(nombre) > 15:
+                    nombre = self._post_process_administradora(nombre)
+                    logger.info(f"[ADMIN V3] ✅ Extraído (Scotia directo): {nombre}")
+                    return nombre
+
+        # ================================================================
+        # ESTRATEGIA 0.5: Formato Fondo de Inversión (no Fondo Mutuo)
+        # Header: "Administradora Fondo es rescatable Duración Plazo Rescates"
+        # El nombre está fragmentado en varias líneas mezcladas con otras columnas
+        # ================================================================
+        for i, line in enumerate(lines[:40]):
+            if re.search(r'Administradora\s+Fondo\s+es\s+rescatable', line, re.IGNORECASE):
+                logger.debug(f"[ADMIN V3] Detectado formato Fondo de Inversión en línea {i+1}")
+
+                # Recolectar líneas hasta encontrar nueva sección
+                nombre_parts = []
+                for j in range(i+1, min(i+10, len(lines))):
+                    linea = lines[j].strip()
+                    if not linea:
+                        continue
+                    # Parar si encontramos nueva sección
+                    if re.search(r'^Objetivo|^Inversionista|^Beneficios', linea, re.IGNORECASE):
+                        break
+                    # Limpiar columnas: SI/NO, Indefinida, plazos, asteriscos
+                    linea_clean = re.sub(r'\b(SI|NO)\b', '', linea)
+                    linea_clean = re.sub(r'\bIndefinida\b', '', linea_clean, flags=re.IGNORECASE)
+                    linea_clean = re.sub(r'Dentro del plazo.*', '', linea_clean, flags=re.IGNORECASE)
+                    linea_clean = re.sub(r'\(\*+\)\.?', '', linea_clean)
+                    linea_clean = linea_clean.strip()
+                    if linea_clean and len(linea_clean) > 2:
+                        nombre_parts.append(linea_clean)
+                    # Terminar si ya tenemos FONDOS
+                    if 'FONDOS' in linea.upper():
+                        break
+
+                if nombre_parts:
+                    nombre_raw = ' '.join(nombre_parts)
+                    nombre_raw = re.sub(r'\s+', ' ', nombre_raw).strip()
+
+                    # Extraer hasta FONDOS o S.A.
+                    if 'FONDOS' in nombre_raw.upper():
+                        match = re.search(r'^(.+FONDOS)', nombre_raw, re.IGNORECASE)
+                    else:
+                        match = re.search(r'^(.+?(?:S\.A\.|AGF))', nombre_raw, re.IGNORECASE)
+
+                    if match:
+                        nombre = match.group(1).strip()
+                        if len(nombre) > 15 and ('ADMINISTRADORA' in nombre.upper() or 'FONDOS' in nombre.upper()):
+                            nombre = self._post_process_administradora(nombre)
+                            logger.info(f"[ADMIN V3] ✅ Extraído (fondo inversión): {nombre}")
+                            return nombre
+
+        # ================================================================
+        # ESTRATEGIA 1: Formato Tabular (más común - 77% de casos)
+        # Detectar header "Administradora RUN Moneda Patrimonio"
+        # ================================================================
+        for i, line in enumerate(lines[:40]):
+            if re.search(r'Administradora\s+RUN\s+Moneda', line, re.IGNORECASE):
+                logger.debug(f"[ADMIN V3] Detectado formato tabular en línea {i+1}")
+
+                # El nombre está en las siguientes 1-4 líneas hasta encontrar fin de nombre o nueva sección
+                nombre_parts = []
+                for j in range(i+1, min(i+6, len(lines))):
+                    linea = lines[j].strip()
+                    if not linea:
+                        continue
+                    # Parar si encontramos inicio de nueva sección
+                    if re.search(r'^Objetivo|^Inversionista|^Rescates', linea, re.IGNORECASE):
+                        break
+                    nombre_parts.append(linea)
+
+                    # Terminar si encontramos la palabra FONDOS (con o sin más texto)
+                    if 'FONDOS' in linea.upper():
+                        break
+                    # También parar si encontramos AGF al final
+                    if re.search(r'AGF$', linea, re.IGNORECASE):
+                        break
+
+                if nombre_parts:
+                    # Concatenar todas las partes
+                    nombre_raw = ' '.join(nombre_parts)
+
+                    # Extraer nombre - priorizar captura hasta FONDOS (greedy)
+                    # porque es el patrón más específico para administradoras
+                    if 'FONDOS' in nombre_raw.upper():
+                        match = re.search(
+                            r'^(.+FONDOS)',  # Greedy: captura hasta el último FONDOS
+                            nombre_raw,
+                            re.IGNORECASE
+                        )
+                    else:
+                        match = re.search(
+                            r'^(.+?(?:S\.A\.|AGF))',  # Non-greedy para S.A./AGF
+                            nombre_raw,
+                            re.IGNORECASE
+                        )
+
+                    if match:
+                        nombre = match.group(1).strip()
+
+                        # Limpiar: remover RUN (4-6 dígitos), moneda, patrimonio, etc.
+                        nombre = re.sub(r'\b\d{4,6}\b', '', nombre)  # RUN
+                        nombre = re.sub(r'\b(CLP|USD|UF|PESOS?|DÓLARES?|EUR)\b', '', nombre, flags=re.IGNORECASE)
+                        nombre = re.sub(r'\$[\d\.,]+', '', nombre)  # Patrimonio con $
+                        nombre = re.sub(r'\d{1,3}(?:\.\d{3})+(?:,\d+)?', '', nombre)  # Patrimonio sin $
+                        nombre = re.sub(r'\b(NA|N/A|No\s+hay|No\s+tiene|No\s+contempla)\b', '', nombre, flags=re.IGNORECASE)
+                        # Limpiar ratings y clasificaciones
+                        nombre = re.sub(r'\b[A-Z]{2,3}[\+\-]?(?:fm|FM)?\s*[A-Z]\d?\s*\([A-Z]+\)', '', nombre)  # Ej: AA+fm M1 (ICR)
+                        nombre = re.sub(r'\bRiesgo\b', '', nombre, flags=re.IGNORECASE)
+                        nombre = re.sub(r'Clasificación de\b', '', nombre, flags=re.IGNORECASE)
+                        nombre = re.sub(r'\s+', ' ', nombre).strip()
+
+                        # Validación: debe contener keywords de administradora
+                        if len(nombre) > 15 and ('ADMINISTRADORA' in nombre.upper() or 'FONDOS' in nombre.upper()):
+                            nombre = self._post_process_administradora(nombre)
+                            logger.info(f"[ADMIN V3] ✅ Extraído (tabular): {nombre}")
+                            return nombre
+
+        # ================================================================
+        # ESTRATEGIA 2: Formato con dos puntos "Administradora:"
+        # Usar re.DOTALL para captura multi-línea
+        # ================================================================
+        match = re.search(
+            r'Administradora\s*:\s*([A-ZÁÉÍÓÚÑ][\s\S]+?(?:S\.A\.|AGF|S\.A))',
+            full_text,
+            re.IGNORECASE
+        )
+        if match:
+            nombre = match.group(1).strip()
+            nombre = re.sub(r'\s+', ' ', nombre)
+
+            # Validación básica
+            if len(nombre) > 10 and len(nombre) < 120:
+                nombre = self._post_process_administradora(nombre)
+                logger.info(f"[ADMIN V3] ✅ Extraído (dos puntos): {nombre}")
+                return nombre
+
+        # ================================================================
+        # ESTRATEGIA 2.4: Formato SIN dos puntos (12% de casos)
+        # "Administradora" seguido directamente de nombre en mayúsculas
+        # ================================================================
+        for i, line in enumerate(lines[:40]):
+            # Buscar línea que tenga "Administradora" seguido de texto pero SIN ":"
+            if re.search(r'\bAdministradora\b(?!\s*:)', line, re.IGNORECASE):
+                # Verificar que NO sea el header tabular (ya procesado arriba)
+                if re.search(r'Administradora\s+RUN', line, re.IGNORECASE):
+                    continue
+
+                logger.debug(f"[ADMIN V3] Detectado formato sin dos puntos en línea {i+1}: {line[:60]}")
+
+                # Capturar desde "Administradora" hasta S.A./AGF en múltiples líneas
+                nombre_parts = []
+
+                # Extraer texto después de "Administradora" en la misma línea
+                after_admin = re.sub(r'.*\bAdministradora\b\s*', '', line, flags=re.IGNORECASE).strip()
+                if after_admin:
+                    nombre_parts.append(after_admin)
+
+                # Continuar en líneas siguientes hasta encontrar S.A./AGF
+                found_end = re.search(r'S\.A\.|AGF|S\.A$', after_admin, re.IGNORECASE) if after_admin else None
+
+                if not found_end:
+                    for j in range(i+1, min(i+5, len(lines))):
+                        linea = lines[j].strip()
+                        if not linea:
+                            continue
+                        nombre_parts.append(linea)
+                        if re.search(r'S\.A\.|AGF|S\.A$', linea, re.IGNORECASE):
+                            break
+
+                if nombre_parts:
+                    nombre_raw = ' '.join(nombre_parts)
+
+                    # Extraer nombre hasta S.A./AGF
+                    match = re.search(r'^(.+?(?:S\.A\.|AGF|S\.A))', nombre_raw, re.IGNORECASE)
+                    if match:
+                        nombre = match.group(1).strip()
+
+                        # Limpiar campos intercalados
+                        nombre = re.sub(r'\b\d{4,6}\b', '', nombre)  # RUN
+                        nombre = re.sub(r'\b(CLP|USD|UF|PESOS?|DÓLARES?|EUR)\b', '', nombre, flags=re.IGNORECASE)
+                        nombre = re.sub(r'\$[\d\.,]+', '', nombre)
+                        nombre = re.sub(r'\d{1,3}(?:\.\d{3})+(?:,\d+)?', '', nombre)
+                        nombre = re.sub(r'\b(NA|N/A|No\s+hay|No\s+tiene)\b', '', nombre, flags=re.IGNORECASE)
+                        nombre = re.sub(r'\s+', ' ', nombre).strip()
+
+                        # Validación
+                        if len(nombre) > 15 and ('ADMINISTRADORA' in nombre.upper() or 'FONDOS' in nombre.upper()):
+                            nombre = self._post_process_administradora(nombre)
+                            logger.info(f"[ADMIN V3] ✅ Extraído (sin dos puntos): {nombre}")
+                            return nombre
+
+        # ================================================================
+        # ESTRATEGIA 3: Buscar nombre completo con keywords obligatorios
+        # ================================================================
+        patterns_fallback = [
+            # Pattern: Nombre completo con "ADMINISTRADORA GENERAL DE FONDOS"
+            r'([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ\s]+ADMINISTRADORA\s+GENERAL\s+DE\s+FONDOS\s+S\.A\.)',
+            # Pattern: Sociedad Administradora
+            r'Sociedad\s+Administradora\s*:\s*([A-ZÁÉÍÓÚÑ][^\n]+(?:S\.A\.|AGF))',
+            # Pattern: Razón Social
+            r'Raz[oó]n\s+Social\s*:\s*([A-ZÁÉÍÓÚÑ][^\n]+(?:S\.A\.|AGF))',
+        ]
+
+        for pattern in patterns_fallback:
+            match = re.search(pattern, full_text, re.IGNORECASE)
+            if match:
+                nombre = match.group(1).strip()
+                nombre = re.sub(r'\s+', ' ', nombre)
+
+                if len(nombre) > 15 and len(nombre) < 120:
+                    nombre = self._post_process_administradora(nombre)
+                    logger.info(f"[ADMIN V3] ✅ Extraído (fallback): {nombre}")
+                    return nombre
+
+        # ================================================================
+        # FALLBACK: Usar versión anterior v2
+        # ================================================================
+        resultado_v2 = self._extract_administradora_v2(full_text, sections)
+        if resultado_v2:
+            logger.info(f"[ADMIN V3] ✅ Extraído via v2 fallback: {resultado_v2}")
+            return resultado_v2
+
+        logger.warning(f"[ADMIN V3] ❌ Extracción FALLIDA - ninguna estrategia funcionó")
+        return None
+
     def _extract_inversion_minima_v2(self, full_text: str, patrimonio_serie: Optional[float], sections: Dict) -> Optional[Dict]:
         """
         PHASE 2.3 - INVERSIÓN MÍNIMA with strict disambiguation from Patrimonio Serie
@@ -2194,6 +2601,272 @@ class FondosMutuosProcessor:
 
         logger.warning(f"[TIEMPO RESCATE] ⚠️ NO encontrado en PDF")
         return None
+
+    def _extract_tiempo_rescate_v3(self, full_text: str, sections: Dict) -> Optional[str]:
+        """
+        PHASE 2.5 IMPROVED - Extracción de Tiempo de Rescate con soporte para:
+        1. Texto fragmentado en múltiples líneas (re.DOTALL)
+        2. Normalización de saltos de línea antes de aplicar patterns
+        3. Todas las variantes identificadas en el análisis
+        4. Formato Scotia (texto duplicado x4)
+
+        Variantes soportadas:
+        - "Dentro de un plazo no mayor a X días" (11 PDFs)
+        - "Se hará dentro de un plazo no mayor" (2 PDFs)
+        - "A más tardar X días" (6 PDFs)
+        - "Hasta X días" (25 PDFs)
+        - "Máximo X días" (parte de 36 PDFs)
+        - "X días corridos/hábiles" directo (46 PDFs)
+
+        Args:
+            full_text: Texto completo del PDF
+            sections: Secciones segmentadas del PDF
+
+        Returns:
+            str: Tiempo de rescate normalizado (ej: "10 días corridos") o None
+        """
+        # PRE-PROCESO: Limpiar texto duplicado (formato Scotia)
+        full_text = self._clean_duplicated_text(full_text)
+
+        # PASO 1: Buscar "Plazo Rescates:" y capturar contexto amplio con re.DOTALL
+        context_match = re.search(
+            r'Plazo\s+Rescates?[:\s]+(.{1,400})',
+            full_text,
+            re.IGNORECASE | re.DOTALL
+        )
+
+        if context_match:
+            raw_context = context_match.group(1)
+
+            # PASO 2: Normalizar saltos de línea → espacios
+            normalized = re.sub(r'\s+', ' ', raw_context).strip()
+            logger.debug(f"[TIEMPO RESCATE V3] Contexto normalizado: {normalized[:100]}...")
+
+            # PASO 3: Aplicar patterns sobre texto normalizado
+            patterns = [
+                # "Dentro de un plazo no mayor a/de X días corridos"
+                (r'(?:Dentro\s+de\s+un\s+)?plazo\s+no\s+mayor\s+(?:a|de)\s+(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles)?', 'plazo_no_mayor'),
+
+                # "Se hará dentro de un plazo no mayor de X días"
+                (r'Se\s+har[aá]\s+dentro\s+de\s+un\s+plazo\s+no\s+mayor\s+(?:a|de)\s+(\d+)\s*d[ií]as?', 'se_hara_dentro'),
+
+                # "A más tardar X días corridos"
+                (r'[Aa]\s+m[aá]s\s+tardar\s+(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles)?', 'a_mas_tardar'),
+
+                # "Hasta X días corridos"
+                (r'[Hh]asta\s+(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles)?', 'hasta_dias'),
+
+                # "Máximo X días"
+                (r'[Mm][aá]ximo\s+(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles)?', 'maximo_dias'),
+
+                # "X días corridos" directo (al inicio del contexto)
+                (r'^(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles|calendario)?', 'dias_directo'),
+
+                # "X DÍAS CORRIDOS" (mayúsculas)
+                (r'^(\d+)\s+D[IÍ]AS?\s*(CORRIDOS|H[AÁ]BILES)?', 'dias_mayusculas'),
+
+                # "X días hábiles bancarios"
+                (r'(\d+)\s+d[ií]as?\s+h[aá]biles?\s+bancarios?', 'habiles_bancarios'),
+
+                # "plazo de X días"
+                (r'plazo\s+de\s+(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles)?', 'plazo_de'),
+
+                # NUEVO: "mayor a/de X días" - para PDFs con columnas donde texto se mezcla
+                (r'mayor\s+(?:a|de)\s+(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles)?', 'mayor_a_dias'),
+            ]
+
+            for pattern, pattern_name in patterns:
+                match = re.search(pattern, normalized, re.IGNORECASE)
+                if match:
+                    dias = match.group(1)
+
+                    # Validación de rango razonable
+                    try:
+                        dias_int = int(dias)
+                        if dias_int < 0 or dias_int > 180:
+                            continue
+                    except ValueError:
+                        continue
+
+                    # Extraer tipo de días
+                    tipo = match.group(2) if len(match.groups()) >= 2 and match.group(2) else None
+
+                    # Normalizar tipo
+                    if tipo:
+                        tipo_lower = tipo.lower()
+                        if 'hábil' in tipo_lower or 'habil' in tipo_lower:
+                            if 'bancario' in normalized.lower():
+                                tipo = 'hábiles bancarios'
+                            else:
+                                tipo = 'hábiles'
+                        elif 'calendario' in tipo_lower:
+                            tipo = 'calendario'
+                        else:
+                            tipo = 'corridos'
+                    else:
+                        tipo = 'corridos'
+
+                    resultado = f"{dias} días {tipo}"
+                    logger.info(f"[TIEMPO RESCATE V3] ✅ Extraído ({pattern_name}): {resultado}")
+                    return resultado
+
+        # PASO 4: Buscar variantes alternativas sin el label "Plazo Rescates"
+        alt_patterns = [
+            # Buscar en contexto de "rescate" en general
+            (r'rescate[s]?\s+(?:se\s+)?(?:har[aá]n?|efectuar[aá]n?)\s+(?:dentro\s+de\s+)?(?:un\s+)?plazo\s+(?:no\s+mayor\s+(?:a|de)\s+)?(\d+)\s+d[ií]as?', 'rescate_plazo'),
+            (r'pago\s+(?:de\s+)?rescate[s]?\s*[:\s]+(\d+)\s+d[ií]as?\s*(corridos|h[aá]biles)?', 'pago_rescate'),
+        ]
+
+        for pattern, pattern_name in alt_patterns:
+            match = re.search(pattern, full_text, re.IGNORECASE | re.DOTALL)
+            if match:
+                dias = match.group(1)
+                tipo = match.group(2) if len(match.groups()) >= 2 and match.group(2) else 'corridos'
+
+                if tipo and 'hábil' in tipo.lower():
+                    tipo = 'hábiles'
+                else:
+                    tipo = 'corridos'
+
+                resultado = f"{dias} días {tipo}"
+                logger.info(f"[TIEMPO RESCATE V3] ✅ Extraído (alt: {pattern_name}): {resultado}")
+                return resultado
+
+        # FALLBACK: Usar versión v2
+        resultado_v2 = self._extract_tiempo_rescate_v2(full_text, sections)
+        if resultado_v2:
+            logger.info(f"[TIEMPO RESCATE V3] ✅ Extraído via v2 fallback: {resultado_v2}")
+            return resultado_v2
+
+        logger.warning(f"[TIEMPO RESCATE V3] ❌ NO encontrado en PDF")
+        return None
+
+    def _extract_horizonte_v3(self, full_text: str, sections: Dict) -> Optional[str]:
+        """
+        PHASE 2.6 IMPROVED - Extracción de Horizonte de Inversión con:
+        1. Lookahead para detener captura antes del siguiente campo
+        2. Normalización de valores numéricos a categorías
+        3. Lista blanca de valores válidos
+
+        Distribución identificada:
+        - "Mediano y Largo" (28.2%)
+        - Numérico en años (23.7%)
+        - "Largo Plazo" (19.8%)
+        - "Corto Plazo" (10.7%)
+        - "Mediano Plazo" (7.6%)
+
+        Args:
+            full_text: Texto completo del PDF
+            sections: Secciones segmentadas del PDF
+
+        Returns:
+            str: Horizonte normalizado o None
+        """
+        # PASO 1: Buscar con lookahead para evitar capturar campos siguientes
+        # Campos que comúnmente siguen a Horizonte
+        next_fields = r'(?=\s*(?:Duraci[oó]n|Uso\s+de\s+los|Beneficios|Tolerancia|Plazo\s+Rescate|Rescate|Comisi[oó]n|TAC|Patrimonio))'
+
+        match = re.search(
+            rf'Horizonte\s+(?:de\s+)?Inversi[oó]n[:\s]+(.+?)(?:\.(?:\s|$)|{next_fields}|$)',
+            full_text,
+            re.IGNORECASE
+        )
+
+        if not match:
+            # Intentar sin lookahead pero con límite de caracteres
+            match = re.search(
+                r'Horizonte\s+(?:de\s+)?Inversi[oó]n[:\s]+([^\n]{1,80})',
+                full_text,
+                re.IGNORECASE
+            )
+
+        if not match:
+            logger.warning(f"[HORIZONTE V3] ❌ No se encontró patrón de horizonte")
+            return None
+
+        valor_raw = match.group(1).strip()
+        valor_raw = re.sub(r'\s+', ' ', valor_raw)
+        logger.debug(f"[HORIZONTE V3] Valor raw: '{valor_raw}'")
+
+        # PASO 2: Clasificar por keywords
+        valor_lower = valor_raw.lower()
+
+        # Combinaciones primero (más específicas)
+        if 'largo' in valor_lower and 'mediano' in valor_lower:
+            resultado = 'Mediano y Largo Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (keywords: largo+mediano)")
+            return resultado
+
+        if 'mediano' in valor_lower and 'corto' in valor_lower:
+            resultado = 'Corto y Mediano Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (keywords: mediano+corto)")
+            return resultado
+
+        # Keywords simples
+        if 'largo' in valor_lower:
+            resultado = 'Largo Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (keyword: largo)")
+            return resultado
+
+        if 'mediano' in valor_lower or 'medio' in valor_lower:
+            resultado = 'Mediano Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (keyword: mediano)")
+            return resultado
+
+        if 'corto' in valor_lower:
+            resultado = 'Corto Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (keyword: corto)")
+            return resultado
+
+        # PASO 3: Formato numérico - años
+        match_anos = re.search(r'(?:desde|superior\s+a?|m[aá]s\s+de|mayor\s+a?)?\s*(\d+)\s*a[ñn]os?', valor_lower)
+        if match_anos:
+            anos = int(match_anos.group(1))
+            if anos <= 1:
+                resultado = 'Corto Plazo'
+            elif anos <= 3:
+                resultado = 'Mediano Plazo'
+            else:
+                resultado = 'Largo Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (numérico: {anos} años)")
+            return resultado
+
+        # PASO 4: Formato numérico - meses
+        match_meses = re.search(r'(?:desde|superior\s+a?)?\s*(\d+)\s*meses?', valor_lower)
+        if match_meses:
+            meses = int(match_meses.group(1))
+            if meses < 12:
+                resultado = 'Corto Plazo'
+            elif meses <= 36:
+                resultado = 'Mediano Plazo'
+            else:
+                resultado = 'Largo Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (numérico: {meses} meses)")
+            return resultado
+
+        # PASO 5: Formato numérico - días
+        match_dias = re.search(r'(?:desde|superior\s+a?)?\s*(\d+)\s*d[ií]as?', valor_lower)
+        if match_dias:
+            dias = int(match_dias.group(1))
+            meses_equiv = dias / 30
+            if meses_equiv < 12:
+                resultado = 'Corto Plazo'
+            elif meses_equiv <= 36:
+                resultado = 'Mediano Plazo'
+            else:
+                resultado = 'Largo Plazo'
+            logger.info(f"[HORIZONTE V3] ✅ Clasificado: {resultado} (numérico: {dias} días)")
+            return resultado
+
+        # PASO 6: Si no se pudo clasificar, retornar valor limpio (truncado)
+        if len(valor_raw) > 50:
+            valor_raw = valor_raw[:50].strip()
+            # Cortar en última palabra completa
+            if ' ' in valor_raw:
+                valor_raw = valor_raw.rsplit(' ', 1)[0]
+
+        logger.info(f"[HORIZONTE V3] ⚠️ No clasificado, retornando raw: {valor_raw}")
+        return valor_raw
 
     # =========================================================================
     # 🧱 CAPA 1 — SEGMENTACIÓN SEMÁNTICA DEL PDF
@@ -2552,12 +3225,15 @@ class FondosMutuosProcessor:
                                 break
 
                 # ============================================================
-                # EXTRACTION 1: ADMINISTRADORA 
+                # EXTRACTION 1: ADMINISTRADORA (usando v3 mejorada)
                 # ============================================================
-                administradora = self._extract_administradora_v2(texto_completo, sections)
+                administradora = self._extract_administradora_v3(texto_completo, sections)
                 if administradora:
                     resultado['administradora'] = administradora
                     campos_extraidos += 1
+                else:
+                    logger.warning(f"[PDF] ⚠️ No se pudo extraer Administradora para RUT {rut_from_filename}")
+
                 descripcion_patterns = [
                     # Pattern 1: Capture multiple lines after "Objetivo"
                     (r'Objetivo[:\s]*\n\s*([^\n]+(?:\n[^\n]+){0,5})', 'objetivo_multiline'),
@@ -2592,20 +3268,42 @@ class FondosMutuosProcessor:
 
                 # ============================================================
                 # EXTRACTION 3: MONEDA (NEW - CRITICAL)
+                # Soporta: CLP, USD, UF, EUR, Pesos, Dólares
                 # ============================================================
-              
-                tabular_moneda_pattern = r'RUN\s+Moneda.*?\n.*?(\d{4,6})\s+(CLP|USD|UF|EUR)'
-                tabular_match = re.search(tabular_moneda_pattern, texto_completo, re.IGNORECASE)
-                if tabular_match:
-                    moneda_code = tabular_match.group(2).upper()
-                    resultado['moneda'] = moneda_code
-                    campos_extraidos += 1
-                    logger.info(f"[PDF] Moneda encontrada (tabular): {moneda_code}")
-                else:
+
+                tabular_moneda_patterns = [
+                    (r'RUN\s+Moneda.*?\n.*?(\d{4,6})\s+(CLP|USD|UF|EUR)', 2),
+                    (r'RUN\s+Moneda.*?\n.*?(\d{4,6})\s+(Pesos|D[oó]lar(?:es)?)', 2),
+                    (r'\d{4,6}\s+(Pesos|D[oó]lar(?:es)?|CLP|USD|UF)\s+\$', 1),
+                ]
+
+                moneda_encontrada = False
+                for tabular_pattern, group_idx in tabular_moneda_patterns:
+                    tabular_match = re.search(tabular_pattern, texto_completo, re.IGNORECASE)
+                    if tabular_match:
+                        moneda_raw = tabular_match.group(group_idx).upper()
+                        # Normalizar moneda
+                        if 'PESO' in moneda_raw or moneda_raw == 'CLP':
+                            resultado['moneda'] = 'CLP'
+                        elif 'DOLAR' in moneda_raw or 'DÓLAR' in moneda_raw or moneda_raw == 'USD':
+                            resultado['moneda'] = 'USD'
+                        elif moneda_raw == 'UF':
+                            resultado['moneda'] = 'UF'
+                        elif moneda_raw == 'EUR':
+                            resultado['moneda'] = 'EUR'
+                        else:
+                            resultado['moneda'] = 'CLP'
+
+                        campos_extraidos += 1
+                        logger.info(f"[PDF] Moneda encontrada (tabular): {resultado['moneda']}")
+                        moneda_encontrada = True
+                        break
+
+                if not moneda_encontrada:
                     moneda_patterns = [
-                        (r'Moneda[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?|Unidades? de Fomento)', 'direct'),
-                        (r'Denominaci[oó]n[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?|Unidades? de Fomento)', 'denominacion'),
-                        (r'Expresado en[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lares?)', 'expresado'),
+                        (r'Moneda[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lar(?:es)?|Unidades? de Fomento)', 'direct'),
+                        (r'Denominaci[oó]n[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lar(?:es)?|Unidades? de Fomento)', 'denominacion'),
+                        (r'Expresado en[:\s]+(CLP|USD|UF|EUR|Pesos|D[oó]lar(?:es)?)', 'expresado'),
                     ]
 
                     for pattern, pattern_name in moneda_patterns:
@@ -2635,12 +3333,16 @@ class FondosMutuosProcessor:
                         campos_extraidos += 1
                         logger.info(f"[PDF FALLBACK] Moneda inferida de Patrimonio Serie: {resultado['moneda']}")
 
-                tiempo_rescate = self._extract_tiempo_rescate_v2(texto_completo, sections)
+                # ============================================================
+                # EXTRACTION: TIEMPO RESCATE (usando v3 mejorada)
+                # ============================================================
+                tiempo_rescate = self._extract_tiempo_rescate_v3(texto_completo, sections)
                 if tiempo_rescate:
                     resultado['tiempo_rescate'] = tiempo_rescate
                     campos_extraidos += 1
+                else:
+                    logger.warning(f"[PDF] ⚠️ No se pudo extraer Tiempo de Rescate para RUT {rut_from_filename}")
 
-       
                 tac_section = sections.get("TAC", "")
                 if not tac_section.strip():
                     logger.warning("[TAC] ⚠️ Sección TAC vacía - usando fallback FULL_TEXT")
@@ -2656,6 +3358,30 @@ class FondosMutuosProcessor:
                 if tac_industria is not None:
                     resultado['TAC_industria'] = tac_industria
                     campos_extraidos += 1
+
+                # ============================================================
+                # EXTRACTION: PATRIMONIO SERIE Y PATRIMONIO FONDO
+                # ============================================================
+                patrimonio_serie_data = self._extract_patrimonio_serie(texto_completo)
+                if patrimonio_serie_data:
+                    if patrimonio_serie_data.get('valor'):
+                        resultado['patrimonio_serie'] = patrimonio_serie_data['valor']
+                        campos_extraidos += 1
+                        logger.info(f"[PDF] Patrimonio Serie: {resultado['patrimonio_serie']}")
+                    if patrimonio_serie_data.get('moneda') and not resultado.get('moneda'):
+                        resultado['moneda'] = patrimonio_serie_data['moneda']
+                        logger.info(f"[PDF] Moneda (desde patrimonio): {resultado['moneda']}")
+                else:
+                    logger.warning("[PDF] ⚠️ No se pudo extraer Patrimonio Serie")
+
+                patrimonio_fondo_data = self._extract_patrimonio_fondo_v2(texto_completo, resultado.get('patrimonio_serie'))
+                if patrimonio_fondo_data:
+                    if patrimonio_fondo_data.get('valor'):
+                        resultado['patrimonio_fondo'] = patrimonio_fondo_data['valor']
+                        campos_extraidos += 1
+                        logger.info(f"[PDF] Patrimonio Fondo: {resultado['patrimonio_fondo']}")
+                else:
+                    logger.warning("[PDF] ⚠️ No se pudo extraer Patrimonio Fondo")
 
                 patrones_tipo = {
                     'Conservador': ['conservador', 'capital garantizado', 'preservation', 'preservación'],
@@ -2712,69 +3438,15 @@ class FondosMutuosProcessor:
                     resultado['tolerancia_riesgo'] = tolerancia
                     campos_extraidos += 1
 
-                match_horizonte_directo = re.search(
-                    r'horizonte\s+(?:de\s+)?inversi[oó]n\s*:?\s*([^\n\.]{1,100})',
-                    texto_completo,
-                    re.IGNORECASE
-                )
+                # ============================================================
+                # EXTRACTION: HORIZONTE DE INVERSIÓN (usando v3 mejorada)
+                # ============================================================
+                horizonte = self._extract_horizonte_v3(texto_completo, sections)
+                if horizonte:
+                    resultado['horizonte_inversion'] = horizonte
+                    campos_extraidos += 1
 
-                if match_horizonte_directo:
-                    valor_horizonte = match_horizonte_directo.group(1).strip().lower()
-                    logger.debug(f"[HORIZONTE] Valor directo encontrado: '{valor_horizonte}'")
-
-                    # Analizar el valor extraído
-                    def parsear_horizonte(texto):
-                        texto_lower = texto.lower()
-
-                        # Buscar keywords explícitas
-                        if 'largo' in texto_lower:
-                            return 'Largo Plazo', None
-                        elif 'mediano' in texto_lower or 'medio' in texto_lower:
-                            return 'Mediano Plazo', None
-                        elif 'corto' in texto_lower:
-                            return 'Corto Plazo', None
-
-                        # Buscar años/meses específicos
-                        match_anos = re.search(r'(?:m[aá]s\s+de\s+|mayor\s+a?\s+|superior\s+a\s+)?(\d+)\s*años?', texto_lower)
-                        match_meses = re.search(r'(?:m[aá]s\s+de\s+|mayor\s+a?\s+)?(\d+)\s*meses', texto_lower)
-
-                        if match_anos:
-                            anos = int(match_anos.group(1))
-                            # Si dice "más de X años", sumar 1
-                            if 'm[aá]s de' in texto_lower or 'mayor' in texto_lower or 'superior' in texto_lower:
-                                anos += 1
-
-                            if anos <= 1:
-                                return 'Corto Plazo', anos * 12
-                            elif anos <= 3:
-                                return 'Mediano Plazo', anos * 12
-                            else:
-                                return 'Largo Plazo', anos * 12
-
-                        if match_meses:
-                            meses = int(match_meses.group(1))
-                            if 'm[aá]s de' in texto_lower or 'mayor' in texto_lower:
-                                meses += 6  # Agregar 6 meses si dice "más de"
-
-                            if meses < 12:
-                                return 'Corto Plazo', meses
-                            elif meses <= 36:
-                                return 'Mediano Plazo', meses
-                            else:
-                                return 'Largo Plazo', meses
-
-                        return None, None
-
-                    horizonte, meses = parsear_horizonte(valor_horizonte)
-
-                    if horizonte:
-                        resultado['horizonte_inversion'] = horizonte
-                        if meses:
-                            resultado['horizonte_inversion_meses'] = meses
-                        campos_extraidos += 1
-                        logger.info(f"[PDF EXTENDED] Horizonte: {horizonte} (directo - '{valor_horizonte[:50]}')")
-
-                # PRIORIDAD 2: Buscar en "Objetivo del Fondo" (descripción textual)
+                # FALLBACK: Buscar en "Objetivo del Fondo" si no se encontró
                 if not resultado.get('horizonte_inversion'):
                     match_objetivo = re.search(
                         r'objetivo.*?inversi[oó]n\s+(?:de\s+|a\s+)?(largo|mediano|corto)\s+plazo',
@@ -3015,18 +3687,18 @@ class FondosMutuosProcessor:
                 patrimonio_serie_data = self._extract_patrimonio_serie(texto_completo)
 
                 if patrimonio_serie_data:
-                    resultado['patrimonio_serie'] = patrimonio_serie_data['patrimonio']
-                    resultado['patrimonio_moneda'] = patrimonio_serie_data['moneda']
-                    patrimonio_serie_value = patrimonio_serie_data['patrimonio']
+                    resultado['patrimonio_serie'] = patrimonio_serie_data.get('valor') or patrimonio_serie_data.get('patrimonio')
+                    resultado['patrimonio_moneda'] = patrimonio_serie_data.get('moneda')
+                    patrimonio_serie_value = resultado['patrimonio_serie']
                     campos_extraidos += 1
 
                 # Extraer Patrimonio Fondo con fallback a Serie
                 patrimonio_fondo_data = self._extract_patrimonio_fondo_v2(texto_completo, patrimonio_serie=patrimonio_serie_value)
 
                 if patrimonio_fondo_data:
-                    resultado['patrimonio_fondo'] = patrimonio_fondo_data['patrimonio']
+                    resultado['patrimonio_fondo'] = patrimonio_fondo_data.get('valor') or patrimonio_fondo_data.get('patrimonio')
                     if not resultado.get('patrimonio_moneda'):
-                        resultado['patrimonio_moneda'] = patrimonio_fondo_data['moneda']
+                        resultado['patrimonio_moneda'] = patrimonio_fondo_data.get('moneda')
 
                     # Marcar si es valor derivado
                     if patrimonio_fondo_data.get('source') == 'derived_from_serie':
@@ -3047,6 +3719,23 @@ class FondosMutuosProcessor:
                 composicion = []
                 composicion_detallada = []
 
+                # Lista de texto basura a filtrar (notas al pie, leyendas, etc.)
+                texto_basura_patterns = [
+                    r'que indica que',
+                    r'por lo que no se calcula',
+                    r'nota:',
+                    r'fuente:',
+                    r'\*+',  # asteriscos de notas
+                    r'ver anexo',
+                    r'información adicional',
+                    r'datos al cierre',
+                    r'actualizado al',
+                    r'serie continuadora',
+                    r'no aplica',
+                    r'sin información',
+                ]
+                texto_basura_regex = re.compile('|'.join(texto_basura_patterns), re.IGNORECASE)
+
                 # Patrón 1: "Activo XX,XX%" o "Activo XX.XX %"
                 for i, linea in enumerate(lineas):
                     match = re.search(r'([A-Za-záéíóúñÁÉÍÓÚÑ\s\.]+)\s+(\d+[\.,]?\d*)\s*%', linea)
@@ -3058,8 +3747,12 @@ class FondosMutuosProcessor:
                             porcentaje_num = float(porcentaje_str)
                             porcentaje_decimal = porcentaje_num / 100
 
-                            # Filtrar nombres muy cortos o genéricos
+                            # Filtrar nombres muy cortos, genéricos, o texto basura
                             if len(activo_nombre) > 3 and porcentaje_decimal > 0:
+                                # Filtrar texto basura
+                                if texto_basura_regex.search(activo_nombre):
+                                    logger.debug(f"[PDF] Filtrado texto basura en composición: {activo_nombre[:50]}")
+                                    continue
                                 item = {
                                     'activo': activo_nombre,
                                     'porcentaje': porcentaje_decimal
@@ -3103,6 +3796,9 @@ class FondosMutuosProcessor:
                                 try:
                                     porcentaje_decimal = float(porcentaje_str) / 100
                                     if len(activo_nombre) > 3 and porcentaje_decimal > 0:
+                                        # Filtrar texto basura
+                                        if texto_basura_regex.search(activo_nombre):
+                                            continue
                                         item = {'activo': activo_nombre, 'porcentaje': porcentaje_decimal}
                                         composicion.append(item)
                                         categoria = self._clasificar_activo(activo_nombre)
@@ -3135,6 +3831,9 @@ class FondosMutuosProcessor:
                                     try:
                                         porcentaje_decimal = float(porcentaje_str) / 100
                                         if len(activo_nombre) > 3 and porcentaje_decimal > 0 and porcentaje_decimal <= 1:
+                                            # Filtrar texto basura
+                                            if texto_basura_regex.search(activo_nombre):
+                                                continue
                                             item = {'activo': activo_nombre, 'porcentaje': porcentaje_decimal}
                                             composicion.append(item)
                                             categoria = self._clasificar_activo(activo_nombre)
@@ -4328,20 +5027,20 @@ class FondosMutuosProcessor:
             # ============================================================
 
             # Column 1: Nombre del Fondo
-            nombre_fondo = data.get('nombre', data.get('nombre_cmf', 'N/A'))
+            nombre_fondo = data.get('nombre') or data.get('nombre_cmf') or 'N/A'
 
             # Column 2: Serie
-            serie = data.get('serie_fondo', 'N/A')
+            serie = data.get('serie_fondo') or 'N/A'
 
             # Column 3: Administrador
-            administrador = data.get('administradora', 'N/A')
+            administrador = data.get('administradora') or 'N/A'
 
             # Column 4: Descripción inBee del fondo
-            descripcion = data.get('descripcion_amigable', 'N/A')
+            descripcion = data.get('descripcion_amigable') or 'N/A'
 
             # Column 5: Tiempo de rescate
             # FIX: Use correct field name 'tiempo_rescate' instead of 'plazos_rescates'
-            tiempo_rescate = data.get('tiempo_rescate', 'N/A')
+            tiempo_rescate = data.get('tiempo_rescate') or 'N/A'
             if tiempo_rescate and tiempo_rescate != 'N/A':
                 # Format as "X días" if numeric
                 if isinstance(tiempo_rescate, (int, float)):
@@ -4350,41 +5049,41 @@ class FondosMutuosProcessor:
                     tiempo_rescate = f"{tiempo_rescate} días"
 
             # Column 6: Horizonte de inversión
-            horizonte = data.get('horizonte_inversion', 'N/A')
+            horizonte = data.get('horizonte_inversion') or 'N/A'
             if horizonte and horizonte != 'N/A':
                 if isinstance(horizonte, (int, float)):
                     horizonte = f"{int(horizonte)} años"
 
             # Column 7: Tolerancia al riesgo
-            tolerancia = data.get('tolerancia_riesgo', data.get('perfil_riesgo', 'N/A'))
+            tolerancia = data.get('tolerancia_riesgo') or data.get('perfil_riesgo') or 'N/A'
 
             # Column 8: Moneda
-            moneda = data.get('moneda', 'N/A')
+            moneda = data.get('moneda') or 'N/A'
 
             # Column 9: Patrimonio Fondo
-            patrimonio_fondo = data.get('patrimonio_fondo', 'N/A')
+            patrimonio_fondo = data.get('patrimonio_fondo') or 'N/A'
             if patrimonio_fondo and patrimonio_fondo != 'N/A' and isinstance(patrimonio_fondo, (int, float)):
                 moneda_patrimonio = data.get('patrimonio_moneda', 'CLP')
                 patrimonio_fondo = f"{moneda_patrimonio} {patrimonio_fondo:,.0f}"
 
             # Column 10: Patrimonio Serie
-            patrimonio_serie = data.get('patrimonio_serie', 'N/A')
+            patrimonio_serie = data.get('patrimonio_serie') or 'N/A'
             if patrimonio_serie and patrimonio_serie != 'N/A' and isinstance(patrimonio_serie, (int, float)):
-                moneda_patrimonio = data.get('patrimonio_moneda', 'CLP')
+                moneda_patrimonio = data.get('patrimonio_moneda') or 'CLP'
                 patrimonio_serie = f"{moneda_patrimonio} {patrimonio_serie:,.0f}"
 
             # Column 11: TAC (convert from decimal to percentage string)
-            tac = data.get('TAC', 'N/A')
+            tac = data.get('TAC') or 'N/A'
             if tac and tac != 'N/A' and isinstance(tac, (int, float)):
                 tac = f"{tac * 100:.2f}%"
 
             # Column 12: TAC Industria (convert from decimal to percentage string)
-            tac_industria = data.get('TAC_industria', 'N/A')
+            tac_industria = data.get('TAC_industria') or 'N/A'
             if tac_industria and tac_industria != 'N/A' and isinstance(tac_industria, (int, float)):
                 tac_industria = f"{tac_industria * 100:.2f}%"
 
             # Column 13: Inversión mínima
-            inversion_minima = data.get('monto_minimo', 'N/A')
+            inversion_minima = data.get('monto_minimo') or 'N/A'
 
             # Construct 13-column flat table (ONE ROW for this fund)
             datos_fondo = {
